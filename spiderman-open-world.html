@@ -1,0 +1,4196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>SPIDER-MAN: MANHATTAN OPEN WORLD (Single-File HTML5 3D)</title>
+<style>
+  :root {
+    --red: #ef233c;
+    --blue: #1d4ed8;
+    --cyan: #38bdf8;
+    --gold: #fbbf24;
+    --green: #22c55e;
+    --panel: rgba(9, 13, 24, 0.80);
+    --border: rgba(148, 163, 184, 0.24);
+    --text: #f8fafc;
+    --muted: #94a3b8;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: #050814; color: var(--text);
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  }
+  #game-canvas {
+    position: fixed; inset: 0; width: 100%; height: 100%; display: block;
+    cursor: crosshair;
+  }
+  .hidden { display: none !important; }
+
+  /* Screen FX Layers */
+  #speed-lines {
+    position: fixed; inset: 0; pointer-events: none; opacity: 0;
+    background: radial-gradient(circle at center, transparent 42%, rgba(255,255,255,0.16) 100%);
+    transition: opacity 0.12s linear;
+  }
+  #sense-vignette {
+    position: fixed; inset: 0; pointer-events: none; opacity: 0;
+    box-shadow: inset 0 0 90px 28px rgba(251, 191, 36, 0.72);
+    transition: opacity 0.08s linear;
+  }
+  #damage-vignette {
+    position: fixed; inset: 0; pointer-events: none; opacity: 0;
+    box-shadow: inset 0 0 110px 36px rgba(239, 35, 60, 0.85);
+    transition: opacity 0.12s ease-out;
+  }
+
+  /* 3D Projected World Markers & NPC Speech Bubbles */
+  #world-overlay {
+    position: fixed; inset: 0; pointer-events: none; overflow: hidden;
+  }
+  .zip-reticle {
+    position: fixed; transform: translate(-50%, -50%);
+    display: flex; flex-direction: column; align-items: center; gap: 4px;
+    pointer-events: none; z-index: 12;
+  }
+  .zip-diamond {
+    width: 24px; height: 24px; border: 2.5px solid #38bdf8;
+    transform: rotate(45deg);
+    box-shadow: 0 0 14px rgba(56,189,248,0.9), inset 0 0 8px rgba(56,189,248,0.45);
+    animation: zipPulse 0.9s infinite ease-in-out;
+  }
+  .zip-label {
+    background: rgba(9, 13, 24, 0.88); border: 1px solid rgba(56,189,248,0.55);
+    padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 700;
+    letter-spacing: 0.06em; color: #e0f2fe; white-space: nowrap;
+  }
+  @keyframes zipPulse {
+    0%, 100% { transform: rotate(45deg) scale(1); }
+    50% { transform: rotate(45deg) scale(1.16); }
+  }
+  .anchor-dot {
+    position: fixed; width: 10px; height: 10px; border-radius: 50%;
+    border: 2px solid rgba(255,255,255,0.85);
+    background: rgba(56,189,248,0.45);
+    transform: translate(-50%, -50%);
+    box-shadow: 0 0 10px rgba(255,255,255,0.8);
+    pointer-events: none; z-index: 10;
+  }
+  .npc-bubble {
+    position: fixed; transform: translate(-50%, -100%);
+    background: rgba(255, 255, 255, 0.95); color: #0f172a;
+    padding: 5px 10px; border-radius: 12px; font-size: 12px; font-weight: 700;
+    box-shadow: 0 6px 18px rgba(0,0,0,0.38); border: 2px solid #0f172a;
+    white-space: nowrap; pointer-events: none; z-index: 11;
+  }
+  .npc-bubble::after {
+    content: ""; position: absolute; left: 50%; bottom: -7px;
+    transform: translateX(-50%);
+    border-left: 6px solid transparent; border-right: 6px solid transparent;
+    border-top: 7px solid #0f172a;
+  }
+  .world-marker {
+    position: fixed; transform: translate(-50%, -100%);
+    padding: 4px 9px; border-radius: 8px; font-size: 11px; font-weight: 800;
+    letter-spacing: 0.04em; background: rgba(9, 13, 24, 0.88);
+    border: 1.5px solid var(--gold); color: #fef3c7;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.5); white-space: nowrap; z-index: 11;
+  }
+  .world-marker.crime { border-color: #ef4444; color: #fecaca; }
+  .world-marker.mission { border-color: #fbbf24; color: #fef08a; }
+  .world-marker.interact { border-color: #38bdf8; color: #bae6fd; font-size: 12px; }
+
+  /* HUD */
+  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 20; }
+  .hud-top-left {
+    position: fixed; top: 16px; left: 16px; display: flex; align-items: flex-start; gap: 12px;
+  }
+  .radar-shell {
+    position: relative; width: 164px; height: 164px; border-radius: 50%;
+    background: var(--panel); border: 2px solid rgba(56,189,248,0.45);
+    box-shadow: 0 8px 28px rgba(0,0,0,0.6), inset 0 0 24px rgba(29,78,216,0.22);
+    overflow: hidden;
+  }
+  #minimap { width: 164px; height: 164px; display: block; border-radius: 50%; }
+  .district-chip {
+    background: var(--panel); border: 1px solid var(--border);
+    backdrop-filter: blur(10px); border-radius: 12px; padding: 10px 14px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+  }
+  .district-name {
+    font-size: 13px; font-weight: 800; letter-spacing: 0.1em; color: var(--cyan);
+  }
+  .mini-stats {
+    margin-top: 4px; font-size: 11px; color: #cbd5e1; display: flex; gap: 8px; font-weight: 600;
+  }
+  .mission-box {
+    margin-top: 8px; background: rgba(15, 23, 42, 0.86);
+    border-left: 3px solid var(--gold); border-radius: 0 10px 10px 0;
+    padding: 8px 12px; max-width: 280px; font-size: 12px;
+    box-shadow: 0 6px 20px rgba(0,0,0,0.45);
+  }
+  .mission-title { font-weight: 800; color: var(--gold); font-size: 11px; letter-spacing: 0.08em; }
+  .mission-desc { margin-top: 2px; color: #e2e8f0; line-height: 1.35; }
+
+  .hud-top-center {
+    position: fixed; top: 16px; left: 50%; transform: translateX(-50%);
+    display: flex; flex-direction: column; align-items: center; gap: 8px;
+    max-width: 520px; width: 90%;
+  }
+  .boss-panel {
+    width: 100%; background: var(--panel); border: 1px solid rgba(239,68,68,0.5);
+    border-radius: 12px; padding: 8px 14px;
+  }
+  .boss-name {
+    font-size: 12px; font-weight: 900; letter-spacing: 0.14em; color: #fca5a5; margin-bottom: 5px;
+    display: flex; justify-content: space-between;
+  }
+  .boss-bar-track { height: 9px; background: rgba(255,255,255,0.12); border-radius: 999px; overflow: hidden; }
+  .boss-bar-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #dc2626, #f97316); transition: width 0.1s; }
+  .toast-banner {
+    background: linear-gradient(90deg, rgba(15,23,42,0.92), rgba(30,41,59,0.92));
+    border: 1px solid rgba(56,189,248,0.5); border-radius: 999px;
+    padding: 7px 18px; font-size: 12px; font-weight: 800; letter-spacing: 0.06em;
+    color: #f8fafc; box-shadow: 0 8px 24px rgba(0,0,0,0.55); text-align: center;
+  }
+  .bugle-ticker {
+    background: rgba(127, 29, 29, 0.9); border: 1px solid #f87171;
+    border-radius: 8px; padding: 5px 12px; font-size: 11px; font-weight: 800;
+    color: #fef2f2; letter-spacing: 0.04em;
+  }
+
+  .hud-top-right {
+    position: fixed; top: 16px; right: 16px; width: 265px;
+  }
+  .stats-panel {
+    background: var(--panel); border: 1px solid var(--border);
+    backdrop-filter: blur(10px); border-radius: 14px; padding: 12px 14px;
+    box-shadow: 0 8px 26px rgba(0,0,0,0.45);
+  }
+  .stat-top-row {
+    display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;
+    font-size: 11px; font-weight: 800; letter-spacing: 0.07em;
+  }
+  .suit-tag { color: #f87171; }
+  .lvl-tag { color: var(--gold); }
+  .bar-row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .bar-lbl { width: 42px; font-size: 10px; font-weight: 800; letter-spacing: 0.06em; color: var(--muted); }
+  .bar-lbl.hp { color: #fca5a5; }
+  .bar-lbl.focus { color: #7dd3fc; }
+  .bar-track {
+    flex: 1; height: 9px; border-radius: 999px; background: rgba(255,255,255,0.1); overflow: hidden;
+  }
+  .bar-fill { height: 100%; width: 100%; transition: width 0.1s; }
+  .bar-fill.hp { background: linear-gradient(90deg, #ef4444, #fb7185); }
+  .bar-fill.focus { background: linear-gradient(90deg, #0284c7, #38bdf8); }
+  .bar-num { width: 28px; text-align: right; font-size: 11px; font-weight: 800; }
+  .focus-hints { font-size: 10px; color: var(--muted); margin-top: 4px; text-align: center; }
+
+  .crosshair {
+    position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    width: 14px; height: 14px; pointer-events: none;
+  }
+  .ch-dot {
+    position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; border-radius: 50%;
+    background: rgba(255,255,255,0.85); transform: translate(-50%, -50%);
+    box-shadow: 0 0 6px rgba(0,0,0,0.8);
+  }
+  .ch-ring {
+    position: absolute; inset: 0; border-radius: 50%;
+    border: 1.5px solid rgba(255,255,255,0.38);
+  }
+
+  .combo-box {
+    position: fixed; right: 24px; top: 175px; text-align: right;
+  }
+  .combo-num {
+    font-size: 38px; font-weight: 900; line-height: 1;
+    color: var(--gold); text-shadow: 0 3px 14px rgba(251,191,36,0.55);
+  }
+  .combo-rank { font-size: 12px; font-weight: 900; letter-spacing: 0.14em; color: #f8fafc; }
+
+  .hud-bottom-right {
+    position: fixed; bottom: 16px; right: 16px;
+  }
+  .speed-panel {
+    background: var(--panel); border: 1px solid var(--border);
+    backdrop-filter: blur(10px); border-radius: 14px; padding: 10px 14px;
+    min-width: 240px; text-align: right;
+  }
+  .state-pill {
+    display: inline-block; padding: 3px 10px; border-radius: 999px;
+    background: rgba(239, 35, 60, 0.22); border: 1px solid rgba(239,35,60,0.55);
+    font-size: 10px; font-weight: 800; letter-spacing: 0.1em; color: #fecaca; margin-bottom: 6px;
+  }
+  .telemetry-row {
+    display: flex; justify-content: flex-end; align-items: baseline; gap: 14px;
+  }
+  .tel-big { font-size: 26px; font-weight: 900; color: #fff; }
+  .telemetry-row small { font-size: 10px; color: var(--muted); font-weight: 700; }
+  .quick-keys {
+    margin-top: 6px; font-size: 10px; color: #cbd5e1; display: flex; flex-wrap: wrap;
+    justify-content: flex-end; gap: 6px;
+  }
+  .quick-keys b { color: var(--cyan); }
+
+  .hud-bottom-left {
+    position: fixed; bottom: 16px; left: 16px; max-width: 390px;
+  }
+  .controls-mini {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+    padding: 8px 12px; font-size: 11px; color: #cbd5e1; line-height: 1.5;
+  }
+  .controls-mini b { color: #f8fafc; }
+
+  /* NPC Dialogue Modal */
+  #dialogue-box {
+    position: fixed; bottom: 92px; left: 50%; transform: translateX(-50%);
+    width: min(560px, 92vw); background: rgba(9, 13, 24, 0.94);
+    border: 2px solid var(--cyan); border-radius: 16px; padding: 16px 20px;
+    box-shadow: 0 18px 48px rgba(0,0,0,0.75); z-index: 40;
+  }
+  .dlg-speaker { font-size: 12px; font-weight: 900; letter-spacing: 0.1em; color: var(--gold); }
+  .dlg-text { margin-top: 6px; font-size: 14px; line-height: 1.5; color: #f1f5f9; }
+  .dlg-actions { margin-top: 12px; display: flex; gap: 10px; justify-content: flex-end; }
+
+  /* Overlays */
+  .overlay {
+    position: fixed; inset: 0; background: radial-gradient(circle at 30% 20%, rgba(29,78,216,0.28), rgba(4,7,17,0.92));
+    backdrop-filter: blur(8px); display: flex; align-items: center; justify-content: center;
+    z-index: 50; padding: 20px;
+  }
+  .hero-card {
+    max-width: 820px; width: 100%; background: rgba(10, 15, 29, 0.92);
+    border: 1px solid rgba(56,189,248,0.35); border-radius: 22px; padding: 28px 32px;
+    box-shadow: 0 24px 64px rgba(0,0,0,0.8);
+  }
+  .hero-badge {
+    display: inline-block; padding: 4px 12px; border-radius: 999px;
+    background: rgba(239,35,60,0.18); border: 1px solid rgba(239,35,60,0.5);
+    color: #fda4af; font-size: 11px; font-weight: 800; letter-spacing: 0.1em;
+  }
+  .hero-card h1 {
+    margin-top: 10px; font-size: clamp(32px, 5vw, 52px); font-weight: 900; letter-spacing: -0.02em;
+  }
+  .hero-card h1 span { color: var(--red); }
+  .subtitle { margin-top: 8px; color: #cbd5e1; font-size: 14px; line-height: 1.55; }
+  .controls-grid {
+    margin-top: 18px; display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 8px 14px; font-size: 12px; color: #e2e8f0;
+  }
+  .controls-grid div {
+    background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 10px; padding: 7px 10px; display: flex; align-items: center; gap: 8px;
+  }
+  kbd {
+    background: #1e293b; border: 1px solid #475569; border-radius: 6px;
+    padding: 2px 7px; font-size: 11px; font-weight: 800; color: var(--cyan); white-space: nowrap;
+  }
+  .start-actions { margin-top: 22px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .btn-spider {
+    border: none; cursor: pointer; padding: 13px 26px; border-radius: 12px;
+    background: linear-gradient(135deg, #ef233c, #b91c1c);
+    color: #fff; font-weight: 900; font-size: 14px; letter-spacing: 0.08em;
+    box-shadow: 0 10px 28px rgba(239,35,60,0.45); transition: transform 0.12s, filter 0.12s;
+  }
+  .btn-spider:hover { transform: translateY(-2px); filter: brightness(1.08); }
+  .btn-spider.small { padding: 8px 16px; font-size: 12px; }
+  .btn-secondary {
+    border: 1px solid var(--border); cursor: pointer; padding: 9px 16px; border-radius: 10px;
+    background: rgba(255,255,255,0.08); color: #f8fafc; font-weight: 700; font-size: 12px;
+  }
+  .btn-secondary:hover { background: rgba(255,255,255,0.14); }
+
+  /* Pause / World Menu */
+  .menu-panel {
+    max-width: 880px; width: 100%; background: rgba(10, 15, 29, 0.94);
+    border: 1px solid rgba(56,189,248,0.38); border-radius: 20px; padding: 24px 28px;
+  }
+  .menu-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; }
+  .menu-kicker { font-size: 11px; font-weight: 800; color: var(--cyan); letter-spacing: 0.12em; }
+  .menu-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+  .menu-section {
+    background: rgba(255,255,255,0.03); border: 1px solid var(--border);
+    border-radius: 14px; padding: 14px;
+  }
+  .menu-section h3 { font-size: 12px; letter-spacing: 0.1em; color: var(--gold); margin-bottom: 10px; }
+  .field-label { display: block; font-size: 11px; color: var(--muted); margin: 8px 0 4px; }
+  .tech-select {
+    width: 100%; padding: 8px 10px; border-radius: 8px;
+    background: #0f172a; color: #f8fafc; border: 1px solid #334155; font-weight: 600;
+  }
+  .suit-btn, .tp-btn, .boss-btn {
+    width: 100%; text-align: left; margin-bottom: 6px; padding: 8px 11px;
+    border-radius: 9px; border: 1px solid var(--border); background: rgba(255,255,255,0.05);
+    color: #f8fafc; font-weight: 700; font-size: 12px; cursor: pointer;
+  }
+  .suit-btn.active { border-color: var(--cyan); background: rgba(56,189,248,0.16); }
+  .tp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .boss-btn { text-align: center; margin-top: 6px; }
+  .boss-btn.goblin { border-color: #22c55e; color: #86efac; }
+  .boss-btn.rhino { border-color: #f97316; color: #fdba74; }
+</style>
+</head>
+<body>
+<canvas id="game-canvas"></canvas>
+<div id="speed-lines"></div>
+<div id="sense-vignette"></div>
+<div id="damage-vignette"></div>
+<div id="world-overlay"></div>
+
+<div id="zip-reticle" class="zip-reticle hidden">
+  <div class="zip-diamond"></div>
+  <div class="zip-label">[E] <span id="zip-name">WEB-ZIP</span></div>
+</div>
+
+<!-- Start Screen -->
+<div id="start-overlay" class="overlay">
+  <div class="hero-card">
+    <div class="hero-badge">100% STANDALONE SINGLE-FILE HTML5 WEBGL2 • OPEN-WORLD MANHATTAN</div>
+    <h1>SPIDER-MAN <span>OPEN WORLD</span></h1>
+    <p class="subtitle">
+      True 3D Web-String swinging through Midtown skyscrapers, Central Park, Times Square &amp; the East River Bridge. Meet interactive NPCs &amp; civilians, stop street crimes, drive off Green Goblin &amp; Rhino, and soar across a living city — all in one pure HTML file!
+    </p>
+    <div class="controls-grid">
+      <div><kbd>RMB / SHIFT (Air)</kbd> Hold to Web-Swing</div>
+      <div><kbd>SPACE</kbd> Jump / Boost Launch / Flip</div>
+      <div><kbd>E</kbd> Dual Web-Zip to Ledges</div>
+      <div><kbd>W A S D</kbd> Move / Steer / Wall-Run</div>
+      <div><kbd>Q</kbd> Web-Shot / Cocoon Enemies</div>
+      <div><kbd>LMB / J</kbd> Combat Combo</div>
+      <div><kbd>F</kbd> Talk to NPCs / Greet / Finisher</div>
+      <div><kbd>G</kbd> Toggle Web-Wings Glide</div>
+      <div><kbd>C</kbd> Dive Bomb / Spider-Dodge</div>
+      <div><kbd>H</kbd> Bio-Heal (30 Focus)</div>
+      <div><kbd>1 - 4</kbd> Switch Spider-Suits</div>
+      <div><kbd>TAB / M</kbd> World Map, Time &amp; Bosses</div>
+    </div>
+    <div class="start-actions">
+      <button id="btn-play" class="btn-spider">SWING INTO MANHATTAN</button>
+      <span style="font-size:12px;color:#94a3b8;">Tip: Click canvas to lock mouse look (or drag mouse / use Arrow keys anytime).</span>
+    </div>
+  </div>
+</div>
+
+<!-- Pause / World Control Menu -->
+<div id="menu-overlay" class="overlay hidden">
+  <div class="menu-panel">
+    <div class="menu-header">
+      <div>
+        <div class="menu-kicker">SPIDER-TECH INTERFACE</div>
+        <h2>SUITS, ENVIRONMENT &amp; MISSIONS</h2>
+      </div>
+      <button id="btn-resume" class="btn-spider small">RESUME [TAB]</button>
+    </div>
+    <div class="menu-grid">
+      <div class="menu-section">
+        <h3>GRAPHICS &amp; ATMOSPHERE</h3>
+        <label class="field-label">Time of Day</label>
+        <select id="opt-time" class="tech-select">
+          <option value="sunset" selected>Golden Hour Sunset</option>
+          <option value="noon">Bright High Noon</option>
+          <option value="dusk">Twilight Blue Dusk</option>
+          <option value="night">Midnight Neon City</option>
+        </select>
+        <label class="field-label">Shadow Quality</label>
+        <select id="opt-shadows" class="tech-select">
+          <option value="high" selected>Real-Time Soft Shadows (2K)</option>
+          <option value="med">Balanced Shadows (1K)</option>
+          <option value="off">Performance (Fast Lighting)</option>
+        </select>
+        <label class="field-label">Camera Sensitivity</label>
+        <input id="opt-sens" type="range" min="0.4" max="2.2" step="0.1" value="1.0" style="width:100%;margin-top:4px;" />
+      </div>
+      <div class="menu-section">
+        <h3>SPIDER-SUIT ARMORY [1-4]</h3>
+        <div id="suit-list"></div>
+      </div>
+      <div class="menu-section">
+        <h3>FAST TRAVEL &amp; SUPERVILLAINS</h3>
+        <div class="tp-grid">
+          <button class="tp-btn" data-tp="0,242,80">Empire Apex Spire</button>
+          <button class="tp-btn" data-tp="-160,190,0">Oscorp Helipad</button>
+          <button class="tp-btn" data-tp="160,156,0">Daily Bugle Roof</button>
+          <button class="tp-btn" data-tp="0,6,-260">Central Park Lake</button>
+          <button class="tp-btn" data-tp="-360,14,40">Times Square</button>
+          <button class="tp-btn" data-tp="680,68,80">East River Bridge</button>
+        </div>
+        <button id="btn-spawn-goblin" class="boss-btn goblin">CHALLENGE GREEN GOBLIN</button>
+        <button id="btn-spawn-rhino" class="boss-btn rhino">CHALLENGE RHINO</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- NPC Dialogue Overlay -->
+<div id="dialogue-box" class="hidden">
+  <div id="dlg-speaker" class="dlg-speaker">MARY JANE WATSON</div>
+  <div id="dlg-text" class="dlg-text"></div>
+  <div class="dlg-actions">
+    <button id="dlg-accept" class="btn-spider small">ACCEPT MISSION</button>
+    <button id="dlg-close" class="btn-secondary">LATER [ESC]</button>
+  </div>
+</div>
+
+<!-- Respawn Overlay -->
+<div id="respawn-overlay" class="overlay hidden">
+  <div class="hero-card" style="max-width:460px;text-align:center;">
+    <h1 style="color:#ef4444;font-size:34px;">SUIT OVERLOADED</h1>
+    <p class="subtitle">Emergency nanotech rebooting on Midtown Rooftop in <span id="respawn-sec">3</span>s...</p>
+  </div>
+</div>
+
+<!-- In-Game HUD -->
+<div id="hud" class="hidden">
+  <div class="hud-top-left">
+    <div class="radar-shell">
+      <canvas id="minimap" width="164" height="164"></canvas>
+    </div>
+    <div>
+      <div class="district-chip">
+        <div id="hud-district" class="district-name">MIDTOWN SKYLINE</div>
+        <div class="mini-stats">
+          <span id="hud-tokens">BACKPACKS 0/24</span>
+          <span>•</span>
+          <span id="hud-crimes">CRIMES 0</span>
+          <span>•</span>
+          <span id="hud-fps">60 FPS</span>
+        </div>
+      </div>
+      <div id="mission-box" class="mission-box">
+        <div id="mission-title" class="mission-title">FREE ROAM MANHATTAN</div>
+        <div id="mission-desc" class="mission-desc">Swing with RMB/Shift, talk to yellow NPC markers [F], or stop red Street Crimes!</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="hud-top-center">
+    <div id="boss-panel" class="boss-panel hidden">
+      <div class="boss-name"><span id="boss-name">GREEN GOBLIN</span><span id="boss-hp-num">100%</span></div>
+      <div class="boss-bar-track"><div id="boss-hp-fill" class="boss-bar-fill"></div></div>
+    </div>
+    <div id="toast-banner" class="toast-banner hidden"></div>
+    <div id="bugle-ticker" class="bugle-ticker hidden"></div>
+  </div>
+
+  <div class="hud-top-right">
+    <div class="stats-panel">
+      <div class="stat-top-row">
+        <span id="hud-suit-name" class="suit-tag">CLASSIC SPIDER</span>
+        <span id="hud-level" class="lvl-tag">LVL 1 • 0 XP</span>
+      </div>
+      <div class="bar-row">
+        <span class="bar-lbl hp">HP</span>
+        <div class="bar-track"><div id="hp-fill" class="bar-fill hp"></div></div>
+        <span id="hp-val" class="bar-num">100</span>
+      </div>
+      <div class="bar-row">
+        <span class="bar-lbl focus">FOCUS</span>
+        <div class="bar-track"><div id="focus-fill" class="bar-fill focus"></div></div>
+        <span id="focus-val" class="bar-num">60</span>
+      </div>
+      <div class="focus-hints">[F] Talk / Finisher &nbsp;|&nbsp; [H] Heal &nbsp;|&nbsp; [T] Sky &nbsp;|&nbsp; [TAB] Menu</div>
+    </div>
+  </div>
+
+  <div class="crosshair"><div class="ch-dot"></div><div class="ch-ring"></div></div>
+
+  <div id="combo-box" class="combo-box hidden">
+    <div id="combo-num" class="combo-num">0x</div>
+    <div id="combo-rank" class="combo-rank">SPECTACULAR!</div>
+  </div>
+
+  <div class="hud-bottom-left">
+    <div class="controls-mini">
+      <b>Hold RMB or Shift (air)</b> Web-Swing • <b>Space</b> Boost Jump • <b>E</b> Web-Zip • <b>Q</b> Web-Shot • <b>G</b> Web-Wings • <b>C</b> Dive/Dodge • <b>F</b> Talk to NPC / Finisher
+    </div>
+  </div>
+
+  <div class="hud-bottom-right">
+    <div class="speed-panel">
+      <div id="state-pill" class="state-pill">ROOFTOP PERCH</div>
+      <div class="telemetry-row">
+        <div><span id="speed-val" class="tel-big">0</span> <small>KM/H</small></div>
+        <div><span id="alt-val" class="tel-big">0</span> <small>M ALT</small></div>
+      </div>
+      <div class="quick-keys">
+        <span><b>LMB</b> Hit</span>
+        <span><b>RMB/Shift</b> Swing</span>
+        <span><b>E</b> Zip</span>
+        <span><b>Q</b> Web</span>
+        <span><b>G</b> Glide</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  // =========================================================================
+  // 1. MATH UTILITIES (Vec3 + Column-Major Mat4)
+  // =========================================================================
+  const clamp = (v, lo, hi) => v < lo ? lo : v > hi ? hi : v;
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const v3 = (x = 0, y = 0, z = 0) => ({ x, y, z });
+  const v3Copy = (out, a) => { out.x = a.x; out.y = a.y; out.z = a.z; return out; };
+  const v3Add = (a, b) => ({ x: a.x + b.x, y: a.y + b.y, z: a.z + b.z });
+  const v3Sub = (a, b) => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
+  const v3Scale = (a, s) => ({ x: a.x * s, y: a.y * s, z: a.z * s });
+  const v3Dot = (a, b) => a.x * b.x + a.y * b.y + a.z * b.z;
+  const v3Cross = (a, b) => ({
+    x: a.y * b.z - a.z * b.y,
+    y: a.z * b.x - a.x * b.z,
+    z: a.x * b.y - a.y * b.x
+  });
+  const v3LenSq = (a) => a.x * a.x + a.y * a.y + a.z * a.z;
+  const v3Len = (a) => Math.hypot(a.x, a.y, a.z);
+  const v3Norm = (a) => {
+    const l = Math.hypot(a.x, a.y, a.z);
+    return l > 1e-6 ? { x: a.x / l, y: a.y / l, z: a.z / l } : { x: 0, y: 1, z: 0 };
+  };
+  const v3Dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+  const v3DistXZ = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+
+  function m4Identity(out = new Float32Array(16)) {
+    out.fill(0);
+    out[0] = out[5] = out[10] = out[15] = 1;
+    return out;
+  }
+  function m4Mul(out, a, b) {
+    const a00 = a[0], a01 = a[1], a02 = a[2], a03 = a[3];
+    const a10 = a[4], a11 = a[5], a12 = a[6], a13 = a[7];
+    const a20 = a[8], a21 = a[9], a22 = a[10], a23 = a[11];
+    const a30 = a[12], a31 = a[13], a32 = a[14], a33 = a[15];
+    for (let c = 0; c < 4; c++) {
+      const b0 = b[c * 4], b1 = b[c * 4 + 1], b2 = b[c * 4 + 2], b3 = b[c * 4 + 3];
+      out[c * 4]     = a00 * b0 + a10 * b1 + a20 * b2 + a30 * b3;
+      out[c * 4 + 1] = a01 * b0 + a11 * b1 + a21 * b2 + a31 * b3;
+      out[c * 4 + 2] = a02 * b0 + a12 * b1 + a22 * b2 + a32 * b3;
+      out[c * 4 + 3] = a03 * b0 + a13 * b1 + a23 * b2 + a33 * b3;
+    }
+    return out;
+  }
+  function m4Perspective(out, fovRad, aspect, near, far) {
+    const f = 1 / Math.tan(fovRad * 0.5);
+    const nf = 1 / (near - far);
+    out.fill(0);
+    out[0] = f / aspect;
+    out[5] = f;
+    out[10] = (far + near) * nf;
+    out[11] = -1;
+    out[14] = 2 * far * near * nf;
+    return out;
+  }
+  function m4Ortho(out, l, r, b, t, n, f) {
+    out.fill(0);
+    out[0] = 2 / (r - l);
+    out[5] = 2 / (t - b);
+    out[10] = -2 / (f - n);
+    out[12] = -(r + l) / (r - l);
+    out[13] = -(t + b) / (t - b);
+    out[14] = -(f + n) / (f - n);
+    out[15] = 1;
+    return out;
+  }
+  function m4LookAt(out, eye, target, up) {
+    let zx = eye.x - target.x, zy = eye.y - target.y, zz = eye.z - target.z;
+    let zl = Math.hypot(zx, zy, zz) || 1;
+    zx /= zl; zy /= zl; zz /= zl;
+    let xx = up.y * zz - up.z * zy;
+    let xy = up.z * zx - up.x * zz;
+    let xz = up.x * zy - up.y * zx;
+    let xl = Math.hypot(xx, xy, xz);
+    if (xl < 1e-6) { xx = 1; xy = 0; xz = 0; } else { xx /= xl; xy /= xl; xz /= xl; }
+    const yx = zy * xz - zz * xy;
+    const yy = zz * xx - zx * xz;
+    const yz = zx * xy - zy * xx;
+    out[0] = xx; out[1] = yx; out[2] = zx; out[3] = 0;
+    out[4] = xy; out[5] = yy; out[6] = zy; out[7] = 0;
+    out[8] = xz; out[9] = yz; out[10] = zz; out[11] = 0;
+    out[12] = -(xx * eye.x + xy * eye.y + xz * eye.z);
+    out[13] = -(yx * eye.x + yy * eye.y + yz * eye.z);
+    out[14] = -(zx * eye.x + zy * eye.y + zz * eye.z);
+    out[15] = 1;
+    return out;
+  }
+  function m4Transform(out, px, py, pz, rx, ry, rz, sx, sy, sz) {
+    const cx = Math.cos(rx), sxr = Math.sin(rx);
+    const cy = Math.cos(ry), syr = Math.sin(ry);
+    const cz = Math.cos(rz), szr = Math.sin(rz);
+    // Rotation Y * X * Z
+    const r00 = cy * cz + syr * sxr * szr;
+    const r01 = cx * szr;
+    const r02 = -syr * cz + cy * sxr * szr;
+    const r10 = -cy * szr + syr * sxr * cz;
+    const r11 = cx * cz;
+    const r12 = syr * szr + cy * sxr * cz;
+    const r20 = syr * cx;
+    const r21 = -sxr;
+    const r22 = cy * cx;
+    out[0] = r00 * sx; out[1] = r01 * sx; out[2] = r02 * sx; out[3] = 0;
+    out[4] = r10 * sy; out[5] = r11 * sy; out[6] = r12 * sy; out[7] = 0;
+    out[8] = r20 * sz; out[9] = r21 * sz; out[10] = r22 * sz; out[11] = 0;
+    out[12] = px; out[13] = py; out[14] = pz; out[15] = 1;
+    return out;
+  }
+  function m4Basis(out, pos, right, up, forward, sx = 1, sy = 1, sz = 1) {
+    out[0] = right.x * sx;   out[1] = right.y * sx;   out[2] = right.z * sx;   out[3] = 0;
+    out[4] = up.x * sy;      out[5] = up.y * sy;      out[6] = up.z * sy;      out[7] = 0;
+    out[8] = forward.x * sz; out[9] = forward.y * sz; out[10] = forward.z * sz; out[11] = 0;
+    out[12] = pos.x;         out[13] = pos.y;         out[14] = pos.z;         out[15] = 1;
+    return out;
+  }
+
+  // =========================================================================
+  // 2. AUDIO ENGINE (Synthesized Web Audio SFX — Zero External Files)
+  // =========================================================================
+  class SpiderAudio {
+    constructor() {
+      this.ctx = null;
+      this.windGain = null;
+      this.windFilter = null;
+      this.ready = false;
+    }
+    init() {
+      if (this.ready) {
+        if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+        return;
+      }
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      this.ctx = new AC();
+      this.ready = true;
+      // Continuous air-rush noise node
+      const buf = this.ctx.createBuffer(1, this.ctx.sampleRate * 2, this.ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      src.loop = true;
+      this.windFilter = this.ctx.createBiquadFilter();
+      this.windFilter.type = 'bandpass';
+      this.windFilter.frequency.value = 380;
+      this.windFilter.Q.value = 0.7;
+      this.windGain = this.ctx.createGain();
+      this.windGain.gain.value = 0;
+      src.connect(this.windFilter);
+      this.windFilter.connect(this.windGain);
+      this.windGain.connect(this.ctx.destination);
+      src.start();
+    }
+    setWind(speedMs) {
+      if (!this.ready || !this.windGain) return;
+      const t = clamp((speedMs - 14) / 48, 0, 1);
+      this.windGain.gain.setTargetAtTime(t * 0.14, this.ctx.currentTime, 0.08);
+      this.windFilter.frequency.setTargetAtTime(300 + t * 1400, this.ctx.currentTime, 0.08);
+    }
+    thwip(pitch = 1) {
+      if (!this.ready) return;
+      const now = this.ctx.currentTime;
+      // Sharp transient snap + rising silk whistle
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(620 * pitch, now);
+      osc.frequency.exponentialRampToValueAtTime(140 * pitch, now + 0.11);
+      gain.gain.setValueAtTime(0.24, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+      osc.connect(gain); gain.connect(this.ctx.destination);
+      osc.start(now); osc.stop(now + 0.13);
+
+      const nBuf = this.ctx.createBuffer(1, this.ctx.sampleRate * 0.09, this.ctx.sampleRate);
+      const d = nBuf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
+      const nSrc = this.ctx.createBufferSource();
+      nSrc.buffer = nBuf;
+      const filt = this.ctx.createBiquadFilter();
+      filt.type = 'highpass'; filt.frequency.value = 1800;
+      const ng = this.ctx.createGain();
+      ng.gain.setValueAtTime(0.22, now);
+      ng.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+      nSrc.connect(filt); filt.connect(ng); ng.connect(this.ctx.destination);
+      nSrc.start(now);
+    }
+    hit(heavy = false) {
+      if (!this.ready) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = heavy ? 'sawtooth' : 'sine';
+      osc.frequency.setValueAtTime(heavy ? 180 : 240, now);
+      osc.frequency.exponentialRampToValueAtTime(42, now + (heavy ? 0.18 : 0.1));
+      g.gain.setValueAtTime(heavy ? 0.34 : 0.22, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + (heavy ? 0.19 : 0.11));
+      osc.connect(g); g.connect(this.ctx.destination);
+      osc.start(now); osc.stop(now + 0.2);
+    }
+    boom() {
+      if (!this.ready) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(110, now);
+      osc.frequency.exponentialRampToValueAtTime(24, now + 0.45);
+      g.gain.setValueAtTime(0.35, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.46);
+      osc.connect(g); g.connect(this.ctx.destination);
+      osc.start(now); osc.stop(now + 0.48);
+    }
+    chime(freq = 660) {
+      if (!this.ready) return;
+      const now = this.ctx.currentTime;
+      [freq, freq * 1.25, freq * 1.5].forEach((f, idx) => {
+        const o = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        o.type = 'sine';
+        o.frequency.setValueAtTime(f, now + idx * 0.055);
+        g.gain.setValueAtTime(0.14, now + idx * 0.055);
+        g.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.055 + 0.22);
+        o.connect(g); g.connect(this.ctx.destination);
+        o.start(now + idx * 0.055); o.stop(now + idx * 0.055 + 0.24);
+      });
+    }
+    horn() {
+      if (!this.ready) return;
+      const now = this.ctx.currentTime;
+      [392, 493.88].forEach((f) => {
+        const o = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        o.type = 'sawtooth';
+        o.frequency.setValueAtTime(f, now);
+        g.gain.setValueAtTime(0.04, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+        o.connect(g); g.connect(this.ctx.destination);
+        o.start(now); o.stop(now + 0.23);
+      });
+    }
+  }
+
+  // =========================================================================
+  // 3. WEBGL2 GRAPHICS ENGINE, SHADERS & PROCEDURAL TEXTURE ATLAS
+  // =========================================================================
+  const canvas = document.getElementById('game-canvas');
+  const gl = canvas.getContext('webgl2', { antialias: true, powerPreference: 'high-performance' });
+  if (!gl) {
+    alert('WebGL2 is required to run Spider-Man Open World.');
+    return;
+  }
+
+  function compileShader(type, src) {
+    const sh = gl.createShader(type);
+    gl.shaderSource(sh, src);
+    gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+      throw new Error('Shader error: ' + gl.getShaderInfoLog(sh));
+    }
+    return sh;
+  }
+  function createProgram(vsSrc, fsSrc) {
+    const prog = gl.createProgram();
+    gl.attachShader(prog, compileShader(gl.VERTEX_SHADER, vsSrc));
+    gl.attachShader(prog, compileShader(gl.FRAGMENT_SHADER, fsSrc));
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+      throw new Error('Program link error: ' + gl.getProgramInfoLog(prog));
+    }
+    return prog;
+  }
+
+  // --- Shaders ---
+  const WORLD_VS = `#version 300 es
+  precision highp float;
+  layout(location = 0) in vec3 aPos;
+  layout(location = 1) in vec3 aNormal;
+  layout(location = 2) in vec2 aUv;
+  layout(location = 3) in vec3 aColor;
+  layout(location = 4) in float aMat;
+
+  uniform mat4 uModel;
+  uniform mat4 uViewProj;
+  uniform mat4 uLightVP;
+
+  out vec3 vWorldPos;
+  out vec3 vNormal;
+  out vec2 vUv;
+  out vec3 vColor;
+  out float vMat;
+  out vec4 vShadowCoord;
+
+  void main() {
+    vec4 wp = uModel * vec4(aPos, 1.0);
+    vWorldPos = wp.xyz;
+    vNormal = normalize(mat3(uModel) * aNormal);
+    vUv = aUv;
+    vColor = aColor;
+    vMat = aMat;
+    vShadowCoord = uLightVP * wp;
+    gl_Position = uViewProj * wp;
+  }`;
+
+  const WORLD_FS = `#version 300 es
+  precision highp float;
+  precision highp sampler2D;
+
+  in vec3 vWorldPos;
+  in vec3 vNormal;
+  in vec2 vUv;
+  in vec3 vColor;
+  in float vMat;
+  in vec4 vShadowCoord;
+
+  uniform sampler2D uAlbedoAtlas;
+  uniform sampler2D uExtraAtlas;
+  uniform sampler2D uShadowMap;
+  uniform vec3 uCamPos;
+  uniform vec3 uSunDir;
+  uniform vec3 uSunColor;
+  uniform vec3 uAmbientSky;
+  uniform vec3 uAmbientGround;
+  uniform vec3 uFogColor;
+  uniform float uNightFactor;
+  uniform float uShadowEnabled;
+  uniform float uShadowTexel;
+  uniform float uTime;
+
+  out vec4 fragColor;
+
+  float calcShadow(vec4 sc, float ndl) {
+    if (uShadowEnabled < 0.5) return 1.0;
+    vec3 proj = sc.xyz / sc.w * 0.5 + 0.5;
+    if (proj.x < 0.01 || proj.x > 0.99 || proj.y < 0.01 || proj.y > 0.99 || proj.z > 0.999) {
+      return 1.0;
+    }
+    float bias = max(0.0014 * (1.0 - ndl), 0.00055);
+    float texel = uShadowTexel;
+    float s = 0.0;
+    for (int x = -1; x <= 1; x += 2) {
+      for (int y = -1; y <= 1; y += 2) {
+        float d = texture(uShadowMap, proj.xy + vec2(x, y) * texel).r;
+        s += (proj.z - bias > d) ? 0.26 : 1.0;
+      }
+    }
+    s *= 0.25;
+    float edgeFade = smoothstep(0.45, 0.5, max(abs(proj.x - 0.5), abs(proj.y - 0.5)));
+    return mix(s, 1.0, edgeFade);
+  }
+
+  void main() {
+    vec3 N = normalize(vNormal);
+    vec3 V = normalize(uCamPos - vWorldPos);
+    vec3 L = normalize(uSunDir);
+
+    vec4 texA = vec4(1.0);
+    vec4 texE = vec4(0.15, 0.0, 0.0, 1.0);
+    if (vMat < 1.5) {
+      // Static city uses atlas UVs (vMat ~ 0 = atlas, vMat ~ 1 = untextured solid)
+      if (vMat < 0.5) {
+        texA = texture(uAlbedoAtlas, vUv);
+        texE = texture(uExtraAtlas, vUv);
+      }
+    } else if (vMat > 2.5) {
+      // Neon / glowing material
+      texE.g = 1.0;
+    }
+
+    vec3 albedo = texA.rgb * vColor;
+    float gloss = texE.r;
+    float emissive = texE.g;
+
+    float ndl = max(dot(N, L), 0.0);
+    float shadow = calcShadow(vShadowCoord, ndl);
+
+    // Hemisphere ambient lighting
+    float hemi = N.y * 0.5 + 0.5;
+    vec3 ambient = mix(uAmbientGround, uAmbientSky, hemi);
+
+    // Specular Blinn-Phong + Fresnel reflection for skyscraper glass
+    vec3 H = normalize(L + V);
+    float specPow = mix(14.0, 96.0, gloss);
+    float spec = pow(max(dot(N, H), 0.0), specPow) * gloss * 0.9;
+    float fresnel = pow(1.0 - max(dot(N, V), 0.0), 4.0) * gloss;
+    vec3 skyReflect = mix(uFogColor, uAmbientSky * 1.25, clamp(N.y * 0.5 + 0.5, 0.0, 1.0));
+
+    vec3 lit = albedo * (ambient + uSunColor * ndl * shadow)
+             + uSunColor * spec * shadow
+             + skyReflect * fresnel * 0.45;
+
+    // Window & Neon emissive glow (stronger at dusk & night)
+    float emStrength = (vMat > 2.5) ? 1.35 : mix(0.18, 1.35, uNightFactor);
+    lit += texA.rgb * vColor * emissive * emStrength;
+
+    // Subtle distance aerial perspective fog
+    float dist = length(uCamPos - vWorldPos);
+    float fog = 1.0 - exp(-pow(dist * 0.00072, 1.55));
+    lit = mix(lit, uFogColor, clamp(fog, 0.0, 0.92));
+
+    fragColor = vec4(lit, 1.0);
+  }`;
+
+  const SHADOW_VS = `#version 300 es
+  precision highp float;
+  layout(location = 0) in vec3 aPos;
+  uniform mat4 uModel;
+  uniform mat4 uLightVP;
+  void main() {
+    gl_Position = uLightVP * uModel * vec4(aPos, 1.0);
+  }`;
+
+  const SHADOW_FS = `#version 300 es
+  precision highp float;
+  void main() {}`;
+
+  const SKY_VS = `#version 300 es
+  precision highp float;
+  layout(location = 0) in vec3 aPos;
+  uniform mat4 uViewProjNoTrans;
+  out vec3 vDir;
+  void main() {
+    vDir = aPos;
+    vec4 p = uViewProjNoTrans * vec4(aPos, 1.0);
+    gl_Position = p.xyww;
+  }`;
+
+  const SKY_FS = `#version 300 es
+  precision highp float;
+  in vec3 vDir;
+  uniform vec3 uZenith;
+  uniform vec3 uHorizon;
+  uniform vec3 uSunDir;
+  uniform vec3 uSunColor;
+  uniform float uNightFactor;
+  uniform float uTime;
+  out vec4 fragColor;
+
+  float hash(vec2 p) {
+    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+  }
+  float noise(vec2 p) {
+    vec2 i = floor(p); vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1,0)), f.x),
+               mix(hash(i + vec2(0,1)), hash(i + vec2(1,1)), f.x), f.y);
+  }
+
+  void main() {
+    vec3 d = normalize(vDir);
+    float h = clamp(d.y, 0.0, 1.0);
+    vec3 col = mix(uHorizon, uZenith, pow(h, 0.55));
+    if (d.y < 0.0) col = mix(uHorizon, uHorizon * 0.45, clamp(-d.y * 4.0, 0.0, 1.0));
+
+    // Sun / Moon Disc + Glow
+    float sunDot = max(dot(d, normalize(uSunDir)), 0.0);
+    col += uSunColor * pow(sunDot, 12.0) * 0.35;
+    col += uSunColor * smoothstep(0.9985, 0.9996, sunDot) * 2.4;
+
+    // Procedural drifting clouds above horizon
+    if (d.y > 0.03) {
+      vec2 cuv = d.xz / (d.y + 0.18) * 1.4 + vec2(uTime * 0.008, uTime * 0.004);
+      float c = noise(cuv) * 0.6 + noise(cuv * 2.3) * 0.4;
+      float cloudMask = smoothstep(0.55, 0.85, c) * smoothstep(0.03, 0.25, d.y);
+      vec3 cloudCol = mix(uHorizon * 1.15, vec3(1.0, 0.96, 0.92), 1.0 - uNightFactor * 0.65);
+      col = mix(col, cloudCol, cloudMask * 0.42);
+    }
+
+    // Stars at night
+    if (uNightFactor > 0.2 && d.y > 0.05) {
+      vec2 suv = floor(d.xz / (d.y + 0.35) * 180.0);
+      float st = hash(suv);
+      if (st > 0.993) col += vec3(0.85, 0.92, 1.0) * uNightFactor * smoothstep(0.05, 0.35, d.y);
+    }
+
+    fragColor = vec4(col, 1.0);
+  }`;
+
+  const WATER_VS = `#version 300 es
+  precision highp float;
+  layout(location = 0) in vec3 aPos;
+  uniform mat4 uViewProj;
+  out vec3 vWorldPos;
+  void main() {
+    vWorldPos = aPos;
+    gl_Position = uViewProj * vec4(aPos, 1.0);
+  }`;
+
+  const WATER_FS = `#version 300 es
+  precision highp float;
+  in vec3 vWorldPos;
+  uniform vec3 uCamPos;
+  uniform vec3 uSunDir;
+  uniform vec3 uSunColor;
+  uniform vec3 uHorizon;
+  uniform vec3 uZenith;
+  uniform float uTime;
+  out vec4 fragColor;
+
+  void main() {
+    vec2 p = vWorldPos.xz;
+    float w1 = sin(p.x * 0.16 + uTime * 1.8) * cos(p.y * 0.14 - uTime * 1.3);
+    float w2 = sin(p.x * 0.37 - uTime * 2.4 + p.y * 0.29);
+    vec3 N = normalize(vec3((w1 + w2) * 0.08, 1.0, (w1 - w2) * 0.08));
+    vec3 V = normalize(uCamPos - vWorldPos);
+    vec3 L = normalize(uSunDir);
+
+    float fresnel = pow(1.0 - max(dot(N, V), 0.0), 4.0);
+    vec3 deepCol = vec3(0.03, 0.11, 0.20);
+    vec3 skyCol = mix(uHorizon, uZenith, 0.35);
+    vec3 col = mix(deepCol, skyCol, clamp(fresnel * 0.85 + 0.12, 0.0, 1.0));
+
+    vec3 H = normalize(L + V);
+    float spec = pow(max(dot(N, H), 0.0), 160.0);
+    col += uSunColor * spec * 1.4;
+
+    float dist = length(uCamPos - vWorldPos);
+    float fog = 1.0 - exp(-pow(dist * 0.00072, 1.55));
+    col = mix(col, uHorizon, clamp(fog, 0.0, 0.94));
+    fragColor = vec4(col, 1.0);
+  }`;
+
+  const worldProg = createProgram(WORLD_VS, WORLD_FS);
+  const shadowProg = createProgram(SHADOW_VS, SHADOW_FS);
+  const skyProg = createProgram(SKY_VS, SKY_FS);
+  const waterProg = createProgram(WATER_VS, WATER_FS);
+
+  // Cache Uniforms
+  const getLocs = (p, names) => Object.fromEntries(names.map(n => [n, gl.getUniformLocation(p, n)]));
+  const uW = getLocs(worldProg, [
+    'uModel', 'uViewProj', 'uLightVP', 'uAlbedoAtlas', 'uExtraAtlas', 'uShadowMap',
+    'uCamPos', 'uSunDir', 'uSunColor', 'uAmbientSky', 'uAmbientGround',
+    'uFogColor', 'uNightFactor', 'uShadowEnabled', 'uShadowTexel', 'uTime'
+  ]);
+  const uS = getLocs(shadowProg, ['uModel', 'uLightVP']);
+  const uSky = getLocs(skyProg, ['uViewProjNoTrans', 'uZenith', 'uHorizon', 'uSunDir', 'uSunColor', 'uNightFactor', 'uTime']);
+  const uWat = getLocs(waterProg, ['uViewProj', 'uCamPos', 'uSunDir', 'uSunColor', 'uHorizon', 'uZenith', 'uTime']);
+
+  // --- Shadow Map FBO (2048x2048) ---
+  let shadowRes = 2048;
+  const shadowFBO = gl.createFramebuffer();
+  const shadowTex = gl.createTexture();
+  function setupShadowTarget(res) {
+    shadowRes = res;
+    gl.bindTexture(gl.TEXTURE_2D, shadowTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, res, res, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFBO);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, shadowTex, 0);
+    gl.drawBuffers([gl.NONE]);
+    gl.readBuffer(gl.NONE);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+  }
+  setupShadowTarget(2048);
+
+  // --- Procedural 4x2 Texture Atlas (2048x1024 Albedo + Extra [Gloss, Emissive]) ---
+  // Tile indices (col, row) where col in [0..3], row in [0..1]
+  // (0,0) Glass Curtain Wall | (1,0) Art-Deco Stone | (2,0) Brick Brownstone | (3,0) Times Square Neon
+  // (0,1) Asphalt Road       | (1,1) Sidewalk Concrete | (2,1) Park Grass/Bark | (3,1) Roof/Steel/Crane
+  function buildTextureAtlases() {
+    const W = 2048, H = 1024, TW = 512, TH = 512;
+    const cA = document.createElement('canvas'); cA.width = W; cA.height = H;
+    const ctxA = cA.getContext('2d');
+    const cE = document.createElement('canvas'); cE.width = W; cE.height = H;
+    const ctxE = cE.getContext('2d');
+
+    // Fill extra base (low gloss, zero emissive)
+    ctxE.fillStyle = 'rgb(28, 0, 0)';
+    ctxE.fillRect(0, 0, W, H);
+
+    // Pseudo-random seeded helper for crisp reproducible windows
+    let seed = 4219;
+    const rand = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+
+    // 1. (0,0) Glass Skyscraper Curtain Wall
+    {
+      const ox = 0, oy = 0;
+      ctxA.fillStyle = '#1b2b3d'; ctxA.fillRect(ox, oy, TW, TH);
+      ctxE.fillStyle = 'rgb(210, 0, 0)'; ctxE.fillRect(ox, oy, TW, TH); // high gloss glass
+      const cols = 8, rows = 12, cw = TW / cols, ch = TH / rows;
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const lit = rand();
+          const x = ox + c * cw + 4, y = oy + r * ch + 4, w = cw - 8, h = ch - 8;
+          if (lit > 0.66) {
+            const warm = rand() > 0.35;
+            ctxA.fillStyle = warm ? '#f7d58b' : '#93e1ff';
+            ctxA.fillRect(x, y, w, h);
+            ctxE.fillStyle = `rgb(180, ${Math.floor(170 + rand() * 80)}, 0)`;
+            ctxE.fillRect(x, y, w, h);
+          } else {
+            const shade = Math.floor(34 + rand() * 34);
+            ctxA.fillStyle = `rgb(${shade}, ${shade + 22}, ${shade + 44})`;
+            ctxA.fillRect(x, y, w, h);
+            ctxE.fillStyle = 'rgb(235, 0, 0)';
+            ctxE.fillRect(x, y, w, h);
+          }
+          // Mullion highlights
+          ctxA.fillStyle = 'rgba(200,220,240,0.22)';
+          ctxA.fillRect(ox + c * cw, oy + r * ch, cw, 3);
+        }
+      }
+    }
+
+    // 2. (1,0) Classic Stone / Art-Deco Skyscraper
+    {
+      const ox = TW, oy = 0;
+      ctxA.fillStyle = '#9aa0a8'; ctxA.fillRect(ox, oy, TW, TH);
+      ctxE.fillStyle = 'rgb(45, 0, 0)'; ctxE.fillRect(ox, oy, TW, TH);
+      const cols = 8, rows = 10, cw = TW / cols, ch = TH / rows;
+      for (let r = 0; r < rows; r++) {
+        ctxA.fillStyle = r % 2 === 0 ? '#a9afb8' : '#949aa3';
+        ctxA.fillRect(ox, oy + r * ch, TW, ch);
+        for (let c = 0; c < cols; c++) {
+          const x = ox + c * cw + 11, y = oy + r * ch + 9, w = cw - 22, h = ch - 18;
+          const lit = rand() > 0.58;
+          ctxA.fillStyle = lit ? '#ffdf9e' : '#1e293b';
+          ctxA.fillRect(x, y, w, h);
+          ctxE.fillStyle = lit ? 'rgb(140, 210, 0)' : 'rgb(180, 0, 0)';
+          ctxE.fillRect(x, y, w, h);
+        }
+      }
+    }
+
+    // 3. (2,0) Red Brick Brownstone
+    {
+      const ox = TW * 2, oy = 0;
+      ctxA.fillStyle = '#7c362c'; ctxA.fillRect(ox, oy, TW, TH);
+      for (let y = 0; y < TH; y += 16) {
+        ctxA.fillStyle = 'rgba(0,0,0,0.16)';
+        ctxA.fillRect(ox, oy + y, TW, 2);
+      }
+      const cols = 6, rows = 8, cw = TW / cols, ch = TH / rows;
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const x = ox + c * cw + 14, y = oy + r * ch + 10, w = cw - 28, h = ch - 20;
+          ctxA.fillStyle = '#e2e8f0'; ctxA.fillRect(x - 3, y - 3, w + 6, h + 6);
+          const lit = rand() > 0.52;
+          ctxA.fillStyle = lit ? '#fcd38d' : '#162032';
+          ctxA.fillRect(x, y, w, h);
+          ctxE.fillStyle = lit ? 'rgb(130, 195, 0)' : 'rgb(160, 0, 0)';
+          ctxE.fillRect(x, y, w, h);
+        }
+      }
+    }
+
+    // 4. (3,0) Times Square Neon & Holographic Billboards
+    {
+      const ox = TW * 3, oy = 0;
+      ctxA.fillStyle = '#090d1e'; ctxA.fillRect(ox, oy, TW, TH);
+      ctxE.fillStyle = 'rgb(210, 210, 0)'; ctxE.fillRect(ox, oy, TW, TH);
+      const panels = [
+        [16, 16, 230, 140, '#ef233c', 'DAILY BUGLE'],
+        [260, 16, 236, 140, '#0284c7', 'OSCORP LABS'],
+        [16, 174, 480, 120, '#9333ea', 'STARK EXPO 2026'],
+        [16, 312, 230, 180, '#eab308', 'F.E.A.S.T. NYC'],
+        [260, 312, 236, 180, '#059669', 'MANHATTAN LIVE']
+      ];
+      for (const [x, y, w, h, col, label] of panels) {
+        ctxA.fillStyle = col;
+        ctxA.fillRect(ox + x, oy + y, w, h);
+        ctxA.strokeStyle = '#ffffff'; ctxA.lineWidth = 6;
+        ctxA.strokeRect(ox + x + 4, oy + y + 4, w - 8, h - 8);
+        ctxA.fillStyle = '#ffffff';
+        ctxA.font = 'bold 26px sans-serif';
+        ctxA.textAlign = 'center';
+        ctxA.fillText(label, ox + x + w / 2, oy + y + h / 2 + 9);
+      }
+    }
+
+    // 5. (0,1) Asphalt Street + Lane Lines
+    {
+      const ox = 0, oy = TH;
+      ctxA.fillStyle = '#252a34'; ctxA.fillRect(ox, oy, TW, TH);
+      for (let i = 0; i < 3500; i++) {
+        ctxA.fillStyle = rand() > 0.5 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.07)';
+        ctxA.fillRect(ox + rand() * TW, oy + rand() * TH, 3, 3);
+      }
+      // Subtle road markings
+      ctxA.fillStyle = '#eab308';
+      ctxA.fillRect(ox + TW * 0.485, oy, 6, TH);
+      ctxA.fillRect(ox + TW * 0.51, oy, 6, TH);
+      ctxA.fillStyle = '#cbd5e1';
+      for (let y = 16; y < TH; y += 64) {
+        ctxA.fillRect(ox + TW * 0.24, oy + y, 5, 32);
+        ctxA.fillRect(ox + TW * 0.76, oy + y, 5, 32);
+      }
+      ctxE.fillStyle = 'rgb(75, 0, 0)'; ctxE.fillRect(ox, oy, TW, TH);
+    }
+
+    // 6. (1,1) Sidewalk Concrete Tiles
+    {
+      const ox = TW, oy = TH;
+      ctxA.fillStyle = '#8b929d'; ctxA.fillRect(ox, oy, TW, TH);
+      ctxA.strokeStyle = 'rgba(30,41,59,0.28)'; ctxA.lineWidth = 3;
+      for (let x = 0; x <= TW; x += 64) {
+        ctxA.beginPath(); ctxA.moveTo(ox + x, oy); ctxA.lineTo(ox + x, oy + TH); ctxA.stroke();
+      }
+      for (let y = 0; y <= TH; y += 64) {
+        ctxA.beginPath(); ctxA.moveTo(ox, oy + y); ctxA.lineTo(ox + TW, oy + y); ctxA.stroke();
+      }
+      ctxE.fillStyle = 'rgb(30, 0, 0)'; ctxE.fillRect(ox, oy, TW, TH);
+    }
+
+    // 7. (2,1) Central Park Grass & Foliage
+    {
+      const ox = TW * 2, oy = TH;
+      ctxA.fillStyle = '#2d6a3e'; ctxA.fillRect(ox, oy, TW, TH);
+      for (let i = 0; i < 4500; i++) {
+        ctxA.fillStyle = rand() > 0.5 ? '#3a844d' : '#245832';
+        ctxA.fillRect(ox + rand() * TW, oy + rand() * TH, 5, 5);
+      }
+      ctxE.fillStyle = 'rgb(12, 0, 0)'; ctxE.fillRect(ox, oy, TW, TH);
+    }
+
+    // 8. (3,1) Rooftop Concrete / Metal / Crane Hazard
+    {
+      const ox = TW * 3, oy = TH;
+      ctxA.fillStyle = '#5a6270'; ctxA.fillRect(ox, oy, TW, TH);
+      ctxA.strokeStyle = 'rgba(255,255,255,0.12)'; ctxA.lineWidth = 4;
+      ctxA.strokeRect(ox + 10, oy + 10, TW - 20, TH - 20);
+      for (let i = 0; i < 2000; i++) {
+        ctxA.fillStyle = rand() > 0.5 ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.06)';
+        ctxA.fillRect(ox + rand() * TW, oy + rand() * TH, 4, 4);
+      }
+      ctxE.fillStyle = 'rgb(50, 0, 0)'; ctxE.fillRect(ox, oy, TW, TH);
+    }
+
+    const mkTex = (cvs) => {
+      const t = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cvs);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      return t;
+    };
+    return { albedo: mkTex(cA), extra: mkTex(cE) };
+  }
+
+  const atlas = buildTextureAtlases();
+
+  // Helper to get UV rectangle inside 4x2 Atlas with tiny padding to avoid bleed
+  function tileUV(col, row) {
+    const padX = 2 / 2048, padY = 2 / 1024;
+    return {
+      u0: col * 0.25 + padX,
+      v0: row * 0.5 + padY,
+      u1: (col + 1) * 0.25 - padX,
+      v1: (row + 1) * 0.5 - padY
+    };
+  }
+
+  // --- Mesh Builder & Primitive VAO Factory ---
+  // Vertex stride = 12 floats: pos(3), norm(3), uv(2), color(3), mat(1)
+  class MeshBuilder {
+    constructor() { this.verts = []; this.indices = []; }
+    pushVert(x, y, z, nx, ny, nz, u, v, r, g, b, mat) {
+      const idx = this.verts.length / 12;
+      this.verts.push(x, y, z, nx, ny, nz, u, v, r, g, b, mat);
+      return idx;
+    }
+    addQuad(p0, p1, p2, p3, n, uv, col, mat = 0) {
+      const i0 = this.pushVert(p0[0], p0[1], p0[2], n[0], n[1], n[2], uv.u0, uv.v1, col[0], col[1], col[2], mat);
+      const i1 = this.pushVert(p1[0], p1[1], p1[2], n[0], n[1], n[2], uv.u1, uv.v1, col[0], col[1], col[2], mat);
+      const i2 = this.pushVert(p2[0], p2[1], p2[2], n[0], n[1], n[2], uv.u1, uv.v0, col[0], col[1], col[2], mat);
+      const i3 = this.pushVert(p3[0], p3[1], p3[2], n[0], n[1], n[2], uv.u0, uv.v0, col[0], col[1], col[2], mat);
+      this.indices.push(i0, i1, i2, i0, i2, i3);
+    }
+    addBox(cx, cy, cz, sx, sy, sz, sideTile, topTile, sideCol = [1,1,1], topCol = [1,1,1], mat = 0, repeatScale = 24) {
+      const hx = sx * 0.5, hy = sy * 0.5, hz = sz * 0.5;
+      const x0 = cx - hx, x1 = cx + hx, y0 = cy - hy, y1 = cy + hy, z0 = cz - hz, z1 = cz + hz;
+      const sUV = sideTile ? tileUV(sideTile[0], sideTile[1]) : { u0: 0, v0: 0, u1: 1, v1: 1 };
+      const tUV = topTile ? tileUV(topTile[0], topTile[1]) : sUV;
+      // Front (+Z), Back (-Z), Right (+X), Left (-X), Top (+Y), Bottom (-Y)
+      this.addQuad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], [0, 0, 1], sUV, sideCol, mat);
+      this.addQuad([x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0], [0, 0, -1], sUV, sideCol, mat);
+      this.addQuad([x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [1, 0, 0], sUV, sideCol, mat);
+      this.addQuad([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], [-1, 0, 0], sUV, sideCol, mat);
+      this.addQuad([x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], [0, 1, 0], tUV, topCol, mat);
+      this.addQuad([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], [0, -1, 0], tUV, sideCol, mat);
+    }
+    upload() {
+      const vao = gl.createVertexArray();
+      gl.bindVertexArray(vao);
+      const vbo = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(this.verts), gl.STATIC_DRAW);
+      const ebo = gl.createBuffer();
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ebo);
+      const useUint32 = (this.verts.length / 12) > 65535;
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, useUint32 ? new Uint32Array(this.indices) : new Uint16Array(this.indices), gl.STATIC_DRAW);
+      const stride = 12 * 4;
+      gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, stride, 0);
+      gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, stride, 12);
+      gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 2, gl.FLOAT, false, stride, 24);
+      gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 3, gl.FLOAT, false, stride, 32);
+      gl.enableVertexAttribArray(4); gl.vertexAttribPointer(4, 1, gl.FLOAT, false, stride, 44);
+      gl.bindVertexArray(null);
+      return {
+        vao,
+        count: this.indices.length,
+        indexType: useUint32 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT
+      };
+    }
+  }
+
+  // Dynamic reusable unit primitives (unit box, unit sphere, unit cylinder) for Spider-Man, NPCs, cars, bosses
+  function makeUnitBoxMesh(r = 1, g = 1, b = 1, mat = 1) {
+    const mb = new MeshBuilder();
+    mb.addBox(0, 0, 0, 1, 1, 1, null, null, [r, g, b], [r, g, b], mat);
+    return mb.upload();
+  }
+  function makeUnitSphereMesh(seg = 12, ring = 8) {
+    const mb = new MeshBuilder();
+    for (let y = 0; y <= ring; y++) {
+      const v = y / ring, phi = v * Math.PI;
+      for (let x = 0; x <= seg; x++) {
+        const u = x / seg, theta = u * Math.PI * 2;
+        const nx = Math.sin(phi) * Math.cos(theta);
+        const ny = Math.cos(phi);
+        const nz = Math.sin(phi) * Math.sin(theta);
+        mb.pushVert(nx * 0.5, ny * 0.5, nz * 0.5, nx, ny, nz, u, v, 1, 1, 1, 1);
+      }
+    }
+    for (let y = 0; y < ring; y++) {
+      for (let x = 0; x < seg; x++) {
+        const a = y * (seg + 1) + x, b = a + seg + 1;
+        mb.indices.push(a, b, a + 1, b, b + 1, a + 1);
+      }
+    }
+    return mb.upload();
+  }
+  const unitBox = makeUnitBoxMesh(1, 1, 1, 1);
+  const unitSphere = makeUnitSphereMesh(12, 8);
+
+  // Skybox unit cube VAO (pos only)
+  const skyVao = (() => {
+    const v = new Float32Array([
+      -1,-1,-1,  1,-1,-1,  1, 1,-1, -1,-1,-1,  1, 1,-1, -1, 1,-1,
+      -1,-1, 1,  1, 1, 1,  1,-1, 1, -1,-1, 1, -1, 1, 1,  1, 1, 1,
+      -1,-1,-1, -1, 1, 1, -1,-1, 1, -1,-1,-1, -1, 1,-1, -1, 1, 1,
+       1,-1,-1,  1,-1, 1,  1, 1, 1,  1,-1,-1,  1, 1, 1,  1, 1,-1,
+      -1, 1,-1,  1, 1, 1,  1, 1,-1, -1, 1,-1, -1, 1, 1,  1, 1, 1,
+      -1,-1,-1,  1,-1,-1,  1,-1, 1, -1,-1,-1,  1,-1, 1, -1,-1, 1
+    ]);
+    const vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, v, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+    gl.bindVertexArray(null);
+    return vao;
+  })();
+
+  // Water plane VAO (surrounding ocean out to 1600m)
+  const waterVao = (() => {
+    const S = 1700, Y = -1.25;
+    const v = new Float32Array([-S, Y, -S, S, Y, -S, S, Y, S, -S, Y, -S, S, Y, S, -S, Y, S]);
+    const vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, v, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+    gl.bindVertexArray(null);
+    return vao;
+  })();
+
+  // Dynamic Web-String + Particle Ribbon Mesh (updated per frame)
+  const MAX_DYN_VERTS = 65536;
+  const dynData = new Float32Array(MAX_DYN_VERTS * 12);
+  let dynVertCount = 0;
+  const dynVao = gl.createVertexArray();
+  gl.bindVertexArray(dynVao);
+  const dynVbo = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, dynVbo);
+  gl.bufferData(gl.ARRAY_BUFFER, dynData.byteLength, gl.DYNAMIC_DRAW);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 48, 0);
+  gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 48, 12);
+  gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 2, gl.FLOAT, false, 48, 24);
+  gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 3, gl.FLOAT, false, 48, 32);
+  gl.enableVertexAttribArray(4); gl.vertexAttribPointer(4, 1, gl.FLOAT, false, 48, 44);
+  gl.bindVertexArray(null);
+
+  function dynClear() { dynVertCount = 0; }
+  function dynPushTri(p0, p1, p2, n, r, g, b, mat = 1) {
+    if (dynVertCount + 3 > MAX_DYN_VERTS) return;
+    let o = dynVertCount * 12;
+    const pts = [p0, p1, p2];
+    for (let i = 0; i < 3; i++) {
+      dynData[o++] = pts[i].x; dynData[o++] = pts[i].y; dynData[o++] = pts[i].z;
+      dynData[o++] = n.x; dynData[o++] = n.y; dynData[o++] = n.z;
+      dynData[o++] = 0.5; dynData[o++] = 0.5;
+      dynData[o++] = r; dynData[o++] = g; dynData[o++] = b;
+      dynData[o++] = mat;
+    }
+    dynVertCount += 3;
+  }
+  function dynPushQuad(p0, p1, p2, p3, n, r, g, b, mat = 1) {
+    dynPushTri(p0, p1, p2, n, r, g, b, mat);
+    dynPushTri(p0, p2, p3, n, r, g, b, mat);
+  }
+  function dynAddBox(cx, cy, cz, sx, sy, sz, rx, ry, rz, r, g, b, mat = 1) {
+    // Fast transformed box into dynamic batch (used for crisp 60fps characters, vehicles, particles)
+    const m = m4Transform(_tmpM, cx, cy, cz, rx, ry, rz, sx, sy, sz);
+    const xf = (x, y, z) => ({
+      x: m[0] * x + m[4] * y + m[8] * z + m[12],
+      y: m[1] * x + m[5] * y + m[9] * z + m[13],
+      z: m[2] * x + m[6] * y + m[10] * z + m[14]
+    });
+    const xn = (x, y, z) => v3Norm({
+      x: m[0] * x + m[4] * y + m[8] * z,
+      y: m[1] * x + m[5] * y + m[9] * z,
+      z: m[2] * x + m[6] * y + m[10] * z
+    });
+    const p000 = xf(-0.5,-0.5,-0.5), p100 = xf(0.5,-0.5,-0.5), p110 = xf(0.5,0.5,-0.5), p010 = xf(-0.5,0.5,-0.5);
+    const p001 = xf(-0.5,-0.5, 0.5), p101 = xf(0.5,-0.5, 0.5), p111 = xf(0.5,0.5, 0.5), p011 = xf(-0.5,0.5, 0.5);
+    dynPushQuad(p001, p101, p111, p011, xn(0,0,1), r, g, b, mat);
+    dynPushQuad(p100, p000, p010, p110, xn(0,0,-1), r, g, b, mat);
+    dynPushQuad(p101, p100, p110, p111, xn(1,0,0), r, g, b, mat);
+    dynPushQuad(p000, p001, p011, p010, xn(-1,0,0), r, g, b, mat);
+    dynPushQuad(p011, p111, p110, p010, xn(0,1,0), r, g, b, mat);
+    dynPushQuad(p000, p100, p101, p001, xn(0,-1,0), r, g, b, mat);
+  }
+
+  // Draw a 3D multi-segment animated Web String ribbon between two 3D world points!
+  function dynAddWebString(start, end, camPos, whipAmt = 0, sagAmt = 0, thickness = 0.085, phase = 0) {
+    const segs = 16;
+    const dir = v3Sub(end, start);
+    const len = v3Len(dir);
+    if (len < 0.05) return;
+    const dNorm = v3Scale(dir, 1 / len);
+    const viewDir = v3Norm(v3Sub(camPos, v3Scale(v3Add(start, end), 0.5)));
+    let side = v3Cross(dNorm, viewDir);
+    if (v3Len(side) < 0.01) side = v3(1, 0, 0);
+    side = v3Norm(side);
+    const normal = v3Norm(v3Cross(side, dNorm));
+
+    let prevA = null, prevB = null;
+    for (let i = 0; i <= segs; i++) {
+      const t = i / segs;
+      const env = Math.sin(t * Math.PI);
+      const wave = Math.sin(t * 14 - phase) * whipAmt * env;
+      const sag = -sagAmt * env;
+      const center = {
+        x: lerp(start.x, end.x, t) + side.x * wave,
+        y: lerp(start.y, end.y, t) + sag + normal.y * wave * 0.4,
+        z: lerp(start.z, end.z, t) + side.z * wave
+      };
+      const w = thickness * (0.7 + 0.4 * env);
+      const pA = { x: center.x - side.x * w, y: center.y - side.y * w, z: center.z - side.z * w };
+      const pB = { x: center.x + side.x * w, y: center.y + side.y * w, z: center.z + side.z * w };
+      if (prevA) {
+        dynPushQuad(prevA, prevB, pB, pA, normal, 0.96, 0.98, 1.0, 2.8);
+      }
+      prevA = pA; prevB = pB;
+    }
+  }
+
+  const _tmpM = m4Identity();
+  const _identityM = m4Identity();
+
+  // =========================================================================
+  // 4. SKY PRESETS & TIME OF DAY
+  // =========================================================================
+  const SKY_PRESETS = {
+    sunset: {
+      label: 'Golden Hour Sunset',
+      zenith: [0.16, 0.30, 0.62],
+      horizon: [0.96, 0.56, 0.36],
+      sunDir: v3Norm(v3(-0.68, 0.34, -0.58)),
+      sunColor: [1.35, 0.88, 0.58],
+      ambSky: [0.46, 0.48, 0.66],
+      ambGround: [0.24, 0.16, 0.16],
+      fog: [0.85, 0.53, 0.42],
+      night: 0.25
+    },
+    noon: {
+      label: 'Bright High Noon',
+      zenith: [0.14, 0.48, 0.88],
+      horizon: [0.68, 0.85, 0.96],
+      sunDir: v3Norm(v3(0.35, 0.85, -0.38)),
+      sunColor: [1.25, 1.22, 1.15],
+      ambSky: [0.56, 0.66, 0.82],
+      ambGround: [0.28, 0.26, 0.24],
+      fog: [0.68, 0.82, 0.94],
+      night: 0.0
+    },
+    dusk: {
+      label: 'Twilight Blue Dusk',
+      zenith: [0.06, 0.11, 0.28],
+      horizon: [0.48, 0.30, 0.55],
+      sunDir: v3Norm(v3(-0.82, 0.14, 0.45)),
+      sunColor: [0.92, 0.55, 0.72],
+      ambSky: [0.26, 0.28, 0.46],
+      ambGround: [0.12, 0.10, 0.16],
+      fog: [0.36, 0.26, 0.44],
+      night: 0.62
+    },
+    night: {
+      label: 'Midnight Neon City',
+      zenith: [0.015, 0.025, 0.075],
+      horizon: [0.07, 0.12, 0.24],
+      sunDir: v3Norm(v3(0.45, 0.62, -0.52)),
+      sunColor: [0.45, 0.56, 0.85],
+      ambSky: [0.16, 0.22, 0.38],
+      ambGround: [0.08, 0.09, 0.14],
+      fog: [0.06, 0.09, 0.18],
+      night: 1.0
+    }
+  };
+  const TIME_KEYS = ['sunset', 'noon', 'dusk', 'night'];
+  let currentSkyKey = 'sunset';
+  let currentSky = SKY_PRESETS.sunset;
+
+  // =========================================================================
+  // 5. OPEN-WORLD MANHATTAN GENERATOR, LANDMARKS & SPATIAL COLLISION
+  // =========================================================================
+  class CityWorld {
+    constructor() {
+      this.colliders = [];     // Solid AABBs {minX,maxX,minY,maxY,minZ,maxZ,kind,label}
+      this.anchors = [];       // Web-swing & zip anchor points {x,y,z,label,isZip}
+      this.sidewalkRects = []; // For spawning walking NPCs safely
+      this.parkPaths = [];     // Central Park walk paths
+      this.roadLanesX = [];    // N-S avenue X coords
+      this.roadLanesZ = [];    // E-W street Z coords
+      this.grid = new Map();   // 80m spatial bucket -> collider indices
+      this.anchorGrid = new Map();
+      this.tokens = [];        // 24 Collectible Spider Backpacks
+      this.rings = [];         // Aerial challenge rings
+      this.lamps = [];         // Glowing street lamp heads
+      this.landmarks = [];     // Named POI positions for minimap & districts
+      this.staticMesh = null;
+      this.buildCity();
+    }
+
+    hashCell(cx, cz) { return `${cx},${cz}`; }
+
+    insertCollider(box) {
+      const idx = this.colliders.length;
+      this.colliders.push(box);
+      const x0 = Math.floor(box.minX / 80), x1 = Math.floor(box.maxX / 80);
+      const z0 = Math.floor(box.minZ / 80), z1 = Math.floor(box.maxZ / 80);
+      for (let cx = x0; cx <= x1; cx++) {
+        for (let cz = z0; cz <= z1; cz++) {
+          const k = this.hashCell(cx, cz);
+          if (!this.grid.has(k)) this.grid.set(k, []);
+          this.grid.get(k).push(idx);
+        }
+      }
+      return box;
+    }
+
+    addAnchor(x, y, z, label = 'ROOFTOP', isZip = true) {
+      const idx = this.anchors.length;
+      this.anchors.push({ x, y, z, label, isZip });
+      const k = this.hashCell(Math.floor(x / 80), Math.floor(z / 80));
+      if (!this.anchorGrid.has(k)) this.anchorGrid.set(k, []);
+      this.anchorGrid.get(k).push(idx);
+    }
+
+    getCollidersNear(x, z, radius = 24) {
+      const out = [];
+      const seen = new Set();
+      const x0 = Math.floor((x - radius) / 80), x1 = Math.floor((x + radius) / 80);
+      const z0 = Math.floor((z - radius) / 80), z1 = Math.floor((z + radius) / 80);
+      for (let cx = x0; cx <= x1; cx++) {
+        for (let cz = z0; cz <= z1; cz++) {
+          const arr = this.grid.get(this.hashCell(cx, cz));
+          if (!arr) continue;
+          for (let i = 0; i < arr.length; i++) {
+            const id = arr[i];
+            if (!seen.has(id)) { seen.add(id); out.push(this.colliders[id]); }
+          }
+        }
+      }
+      return out;
+    }
+
+    getAnchorsNear(x, z, radius = 115) {
+      const out = [];
+      const x0 = Math.floor((x - radius) / 80), x1 = Math.floor((x + radius) / 80);
+      const z0 = Math.floor((z - radius) / 80), z1 = Math.floor((z + radius) / 80);
+      for (let cx = x0; cx <= x1; cx++) {
+        for (let cz = z0; cz <= z1; cz++) {
+          const arr = this.anchorGrid.get(this.hashCell(cx, cz));
+          if (arr) for (let i = 0; i < arr.length; i++) out.push(this.anchors[arr[i]]);
+        }
+      }
+      return out;
+    }
+
+    buildCity() {
+      const mb = new MeshBuilder();
+      let seed = 918273;
+      const rand = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+
+      // Island Base Slab (x,z in [-640, 640], y in [-4, 0])
+      mb.addBox(0, -2, 0, 1280, 4, 1280, [3, 1], [0, 1], [0.55, 0.58, 0.62], [0.85, 0.85, 0.88]);
+      // Sea wall rim
+      mb.addBox(0, -0.4, -640, 1284, 1.4, 4, [1, 0], [1, 1], [0.65, 0.65, 0.68], [0.8, 0.8, 0.82]);
+      mb.addBox(0, -0.4,  640, 1284, 1.4, 4, [1, 0], [1, 1], [0.65, 0.65, 0.68], [0.8, 0.8, 0.82]);
+      mb.addBox(-640, -0.4, 0, 4, 1.4, 1284, [1, 0], [1, 1], [0.65, 0.65, 0.68], [0.8, 0.8, 0.82]);
+      mb.addBox( 640, -0.4, 0, 4, 1.4, 1284, [1, 0], [1, 1], [0.65, 0.65, 0.68], [0.8, 0.8, 0.82]);
+
+      // Road lane centers between blocks (80m pitch -> roads at gx*80 + 40)
+      for (let g = -8; g <= 7; g++) {
+        const lane = g * 80 + 40;
+        if (Math.abs(lane) <= 600) {
+          this.roadLanesX.push(lane);
+          this.roadLanesZ.push(lane);
+        }
+      }
+
+      // Road stripes along main avenues
+      for (const rx of this.roadLanesX) {
+        if (rx > -180 && rx < 180) {
+          // Roads pause across Central Park (z in [-435, -125])
+          mb.addBox(rx, 0.03, 180, 14, 0.04, 880, [0, 1], [0, 1], [0.95, 0.95, 0.95], [0.95, 0.95, 0.95]);
+          mb.addBox(rx, 0.03, -535, 14, 0.04, 200, [0, 1], [0, 1], [0.95, 0.95, 0.95], [0.95, 0.95, 0.95]);
+        } else {
+          mb.addBox(rx, 0.03, 0, 14, 0.04, 1240, [0, 1], [0, 1], [0.95, 0.95, 0.95], [0.95, 0.95, 0.95]);
+        }
+      }
+
+      // Helper to add a solid building part + automatic web-swing & zip anchors
+      const addPart = (cx, y0, cz, sx, sy, sz, sideTile, topTile, sideCol, topCol, label, registerZip = true, mat = 0) => {
+        const cy = y0 + sy * 0.5;
+        mb.addBox(cx, cy, cz, sx, sy, sz, sideTile, topTile, sideCol, topCol, mat);
+        const box = this.insertCollider({
+          minX: cx - sx * 0.5, maxX: cx + sx * 0.5,
+          minY: y0, maxY: y0 + sy,
+          minZ: cz - sz * 0.5, maxZ: cz + sz * 0.5,
+          kind: 'building', label
+        });
+        const topY = y0 + sy;
+        if (topY >= 14) {
+          const hx = sx * 0.5, hz = sz * 0.5;
+          // Register rooftop corners & mid-edges for snappy web swinging & zipping
+          this.addAnchor(cx - hx, topY, cz - hz, label, registerZip);
+          this.addAnchor(cx + hx, topY, cz - hz, label, registerZip);
+          this.addAnchor(cx - hx, topY, cz + hz, label, registerZip);
+          this.addAnchor(cx + hx, topY, cz + hz, label, registerZip);
+          if (topY > 36) {
+            const midY = y0 + sy * 0.68;
+            this.addAnchor(cx - hx, midY, cz, label, false);
+            this.addAnchor(cx + hx, midY, cz, label, false);
+            this.addAnchor(cx, midY, cz - hz, label, false);
+            this.addAnchor(cx, midY, cz + hz, label, false);
+          }
+        }
+        return box;
+      };
+
+      const addRooftopProps = (cx, topY, cz, bw, bd) => {
+        // Water tower or AC unit on ~65% of rooftops
+        const r = rand();
+        if (r < 0.45) {
+          const wx = cx + (rand() - 0.5) * bw * 0.45;
+          const wz = cz + (rand() - 0.5) * bd * 0.45;
+          mb.addBox(wx, topY + 2.2, wz, 2.2, 4.4, 2.2, [3, 1], [3, 1], [0.4, 0.42, 0.45], [0.5, 0.5, 0.5]);
+          addPart(wx, topY + 4.4, wz, 4.2, 4.2, 4.2, [2, 0], [3, 1], [0.68, 0.48, 0.34], [0.52, 0.38, 0.28], 'WATER TOWER', true);
+        } else if (r < 0.85) {
+          const ax = cx + (rand() - 0.5) * bw * 0.4;
+          const az = cz + (rand() - 0.5) * bd * 0.4;
+          addPart(ax, topY, az, 5.5, 2.6, 4.5, [3, 1], [3, 1], [0.7, 0.74, 0.78], [0.76, 0.78, 0.8], 'ROOF HVAC', false);
+        }
+      };
+
+      // --- CENTRAL PARK (gx in [-2..2], gz in [-5..-2]) ---
+      {
+        const px = 0, pz = -280, pw = 384, pd = 304;
+        mb.addBox(px, 0.14, pz, pw, 0.28, pd, [1, 1], [2, 1], [0.5, 0.55, 0.5], [1, 1, 1]);
+        this.insertCollider({ minX: px - pw / 2, maxX: px + pw / 2, minY: 0, maxY: 0.28, minZ: pz - pd / 2, maxZ: pz + pd / 2, kind: 'ground', label: 'Central Park' });
+
+        // Winding stone walkways
+        mb.addBox(0, 0.30, -280, 10, 0.06, 295, [1, 1], [1, 1], [0.85, 0.82, 0.76], [0.85, 0.82, 0.76]);
+        mb.addBox(0, 0.30, -185, 365, 0.06, 10, [1, 1], [1, 1], [0.85, 0.82, 0.76], [0.85, 0.82, 0.76]);
+        mb.addBox(0, 0.30, -370, 365, 0.06, 10, [1, 1], [1, 1], [0.85, 0.82, 0.76], [0.85, 0.82, 0.76]);
+
+        // Central Park Lake & Arched Stone Bridge
+        mb.addBox(0, 0.22, -280, 126, 0.22, 68, [1, 1], [0, 1], [0.22, 0.45, 0.62], [0.12, 0.42, 0.58]);
+        // Stone Bridge across the Lake
+        addPart(0, 0.25, -280, 12, 2.2, 74, [1, 0], [1, 1], [0.88, 0.84, 0.78], [0.92, 0.9, 0.86], 'PARK BRIDGE', true);
+
+        // Trees around Central Park (trunks + lush foliage + swing anchors!)
+        for (let i = 0; i < 64; i++) {
+          const tx = (rand() - 0.5) * 355;
+          const tz = -280 + (rand() - 0.5) * 275;
+          // Skip lake and center walkway
+          if (Math.abs(tx) < 72 && Math.abs(tz + 280) < 42) continue;
+          if (Math.abs(tx) < 12) continue;
+          const h = 8 + rand() * 8;
+          const rad = 4.2 + rand() * 3.0;
+          mb.addBox(tx, 0.28 + h * 0.3, tz, 1.3, h * 0.6, 1.3, [2, 0], [2, 0], [0.46, 0.30, 0.18], [0.46, 0.30, 0.18], 1);
+          mb.addBox(tx, 0.28 + h * 0.75, tz, rad * 1.4, rad * 1.1, rad * 1.4, [2, 1], [2, 1], [0.24, 0.64, 0.30], [0.30, 0.74, 0.36]);
+          mb.addBox(tx + 0.5, 0.28 + h * 0.95, tz - 0.3, rad, rad * 0.85, rad, [2, 1], [2, 1], [0.30, 0.72, 0.34], [0.36, 0.80, 0.40]);
+          this.addAnchor(tx, 0.28 + h * 0.85, tz, 'PARK TREE', false);
+        }
+        this.landmarks.push({ name: 'Central Park', x: 0, z: -280, color: '#22c55e' });
+      }
+
+      // --- BUILD 15x15 MANHATTAN CITY BLOCKS ---
+      for (let gx = -7; gx <= 7; gx++) {
+        for (let gz = -7; gz <= 7; gz++) {
+          // Skip Central Park blocks
+          if (gx >= -2 && gx <= 2 && gz >= -5 && gz <= -2) continue;
+
+          const bx = gx * 80, bz = gz * 80;
+          // Raised sidewalk block (64m x 64m)
+          mb.addBox(bx, 0.12, bz, 64, 0.24, 64, [1, 1], [1, 1], [0.78, 0.8, 0.84], [0.95, 0.96, 0.98]);
+          this.insertCollider({ minX: bx - 32, maxX: bx + 32, minY: 0, maxY: 0.24, minZ: bz - 32, maxZ: bz + 32, kind: 'ground', label: 'Sidewalk' });
+          this.sidewalkRects.push({ bx, bz, half: 30.2 });
+
+          // Streetlamp on corner
+          const lx = bx + 30.5, lz = bz + 30.5;
+          mb.addBox(lx, 3.8, lz, 0.35, 7.2, 0.35, [3, 1], [3, 1], [0.22, 0.26, 0.3], [0.22, 0.26, 0.3], 1);
+          mb.addBox(lx - 0.8, 7.3, lz, 1.8, 0.35, 0.5, [3, 0], [3, 0], [1.0, 0.92, 0.7], [1.0, 0.92, 0.7], 3);
+          this.addAnchor(lx, 7.3, lz, 'LAMPPOST', false);
+
+          // Special Landmarks
+          // 1. Empire Apex Spire (0, 1) -> x=0, z=80
+          if (gx === 0 && gz === 1) {
+            addPart(bx, 0.24, bz, 50, 38, 50, [1, 0], [3, 1], [0.96, 0.92, 0.86], [0.8, 0.8, 0.82], 'EMPIRE APEX PODIUM');
+            addPart(bx, 38.24, bz, 36, 118, 36, [1, 0], [3, 1], [0.98, 0.95, 0.88], [0.85, 0.85, 0.88], 'EMPIRE APEX TOWER');
+            addPart(bx, 156.24, bz, 22, 42, 22, [1, 0], [3, 1], [1.0, 0.97, 0.9], [0.9, 0.9, 0.92], 'EMPIRE OBSERVATION DECK');
+            addPart(bx, 198.24, bz, 10, 24, 10, [0, 0], [3, 1], [0.88, 0.94, 1.0], [1, 1, 1], 'EMPIRE CROWN');
+            addPart(bx, 222.24, bz, 2.2, 28, 2.2, [3, 0], [3, 0], [1.0, 0.3, 0.3], [1.0, 0.4, 0.4], 'EMPIRE SPIRE TIP', true, 3);
+            this.landmarks.push({ name: 'Empire Spire', x: bx, z: bz, color: '#fbbf24' });
+            continue;
+          }
+
+          // 2. Oscorp Tower (-2, 0) -> x=-160, z=0
+          if (gx === -2 && gz === 0) {
+            addPart(bx, 0.24, bz, 48, 32, 48, [0, 0], [3, 1], [0.65, 0.95, 0.82], [0.75, 0.82, 0.8], 'OSCORP BASE');
+            addPart(bx, 32.24, bz, 36, 148, 36, [0, 0], [3, 1], [0.58, 0.98, 0.78], [0.75, 0.88, 0.82], 'OSCORP TOWER');
+            mb.addBox(bx, 180.5, bz, 24, 0.4, 24, [3, 1], [3, 0], [0.2, 0.8, 0.5], [0.2, 0.95, 0.6], 3);
+            this.addAnchor(bx, 181, bz, 'OSCORP HELIPAD', true);
+            this.landmarks.push({ name: 'Oscorp Tower', x: bx, z: bz, color: '#10b981' });
+            continue;
+          }
+
+          // 3. Daily Bugle Building (2, 0) -> x=160, z=0
+          if (gx === 2 && gz === 0) {
+            addPart(bx, 0.24, bz, 46, 138, 44, [1, 0], [3, 1], [0.85, 0.84, 0.82], [0.72, 0.74, 0.78], 'DAILY BUGLE');
+            // Iconic giant crimson Daily Bugle rooftop billboard
+            addPart(bx, 138.24, bz + 12, 34, 14, 3, [3, 0], [3, 1], [1.0, 0.28, 0.28], [0.8, 0.2, 0.2], 'BUGLE SIGN', true, 3);
+            this.landmarks.push({ name: 'Daily Bugle', x: bx, z: bz, color: '#ef4444' });
+            continue;
+          }
+
+          // 4. Midtown Construction Cranes (-2, 2) -> x=-160, z=160
+          if (gx === -2 && gz === 2) {
+            addPart(bx, 0.24, bz, 46, 86, 46, [3, 1], [3, 1], [0.75, 0.72, 0.68], [0.65, 0.65, 0.65], 'CONSTRUCTION TOWER');
+            // Two giant yellow Tower Cranes!
+            addPart(bx - 12, 86.24, bz - 10, 3.2, 46, 3.2, [3, 1], [3, 1], [0.98, 0.78, 0.12], [0.98, 0.78, 0.12], 'CRANE MAST', false);
+            addPart(bx + 8, 128, bz - 10, 56, 3.2, 3.2, [3, 1], [3, 1], [1.0, 0.8, 0.14], [1.0, 0.8, 0.14], 'CRANE BOOM', true);
+            addPart(bx + 14, 86.24, bz + 12, 3.2, 36, 3.2, [3, 1], [3, 1], [0.95, 0.74, 0.12], [0.95, 0.74, 0.12], 'CRANE MAST 2', false);
+            addPart(bx - 4, 118, bz + 12, 48, 3.0, 3.0, [3, 1], [3, 1], [0.98, 0.78, 0.12], [0.98, 0.78, 0.12], 'CRANE BOOM 2', true);
+            this.landmarks.push({ name: 'Tower Cranes', x: bx, z: bz, color: '#f59e0b' });
+            continue;
+          }
+
+          // 5. Times Square Central Open Plaza (-4, 0) -> x=-320, z=0
+          if (gx === -4 && gz === 0) {
+            mb.addBox(bx, 0.30, bz, 46, 0.16, 46, [1, 1], [3, 0], [0.9, 0.9, 0.95], [0.85, 0.85, 0.95], 3);
+            this.landmarks.push({ name: 'Times Square', x: bx, z: bz, color: '#a855f7' });
+            continue;
+          }
+
+          // Determine District Style & Height
+          const distCenter = Math.hypot(gx, gz);
+          const inTimesSq = (gx >= -5 && gx <= -3 && gz >= -1 && gz <= 1);
+          const inMidtown = (gx >= -2 && gx <= 2 && gz >= -1 && gz <= 3);
+          const inFinancial = (gx >= 2 && gz >= 2 && distCenter < 7);
+
+          let baseH = 26 + rand() * 34;
+          let tile = [2, 0]; // brick
+          let tint = [0.95, 0.9, 0.86];
+
+          if (inMidtown) {
+            baseH = 68 + rand() * 92;
+            tile = rand() > 0.35 ? [0, 0] : [1, 0];
+            tint = tile[0] === 0 ? [0.75 + rand() * 0.2, 0.88 + rand() * 0.12, 1.0] : [0.92, 0.9, 0.86];
+          } else if (inTimesSq) {
+            baseH = 56 + rand() * 68;
+            tile = [3, 0]; // glowing neon billboards!
+            tint = [1, 1, 1];
+          } else if (inFinancial) {
+            baseH = 52 + rand() * 82;
+            tile = [0, 0];
+            tint = [0.78, 0.86, 0.95];
+          } else if (distCenter < 5.5) {
+            baseH = 38 + rand() * 48;
+            tile = rand() > 0.5 ? [1, 0] : [2, 0];
+            tint = [0.92, 0.88, 0.84];
+          } else {
+            // Outer Brownstones & Harbor low-rises
+            baseH = 20 + rand() * 28;
+            tile = rand() > 0.25 ? [2, 0] : [1, 0];
+            tint = [0.85 + rand() * 0.15, 0.78 + rand() * 0.16, 0.72 + rand() * 0.16];
+          }
+
+          // Split ~35% of blocks into 2 adjacent buildings separated by a cool parkour alley!
+          if (rand() < 0.35 && !inMidtown) {
+            const w1 = 22 + rand() * 4, d1 = 44 + rand() * 8;
+            const h1 = baseH, h2 = baseH * (0.65 + rand() * 0.5);
+            addPart(bx - 14, 0.24, bz, w1, h1, d1, tile, [3, 1], tint, [0.72, 0.74, 0.78], 'ROOFTOP');
+            addPart(bx + 14, 0.24, bz, w1, h2, d1, tile[0] === 3 ? [0,0] : tile, [3, 1], tint, [0.72, 0.74, 0.78], 'ROOFTOP');
+            addRooftopProps(bx - 14, 0.24 + h1, bz, w1, d1);
+          } else {
+            const bw = 38 + rand() * 14, bd = 38 + rand() * 14;
+            addPart(bx, 0.24, bz, bw, baseH, bd, tile, [3, 1], tint, [0.72, 0.74, 0.78], inTimesSq ? 'TIMES SQ TOWER' : 'SKYSCRAPER');
+            // Stepped upper setback on tall towers
+            if (baseH > 72 && rand() > 0.3) {
+              const tierH = 20 + rand() * 34;
+              addPart(bx, 0.24 + baseH, bz, bw * 0.65, tierH, bd * 0.65, (tile[0] === 3 && tile[1] === 0) ? [0, 0] : tile, [3, 1], tint, [0.78, 0.8, 0.84], 'UPPER ROOF');
+              addRooftopProps(bx, 0.24 + baseH + tierH, bz, bw * 0.65, bd * 0.65);
+            } else {
+              addRooftopProps(bx, 0.24 + baseH, bz, bw, bd);
+            }
+          }
+        }
+      }
+
+      // --- EAST RIVER SUSPENSION BRIDGE (z = 80, x = 580 .. 1100) ---
+      {
+        const bz = 80;
+        // Approach ramp + Elevated bridge deck (y = 22)
+        for (let s = 0; s < 8; s++) {
+          const rx = 590 + s * 10;
+          const ry = (s / 8) * 22;
+          addPart(rx, 0, bz, 11, ry, 20, [1, 0], [0, 1], [0.65, 0.65, 0.68], [0.9, 0.9, 0.92], 'BRIDGE RAMP', false);
+        }
+        addPart(870, 20.5, bz, 420, 1.5, 22, [1, 0], [0, 1], [0.55, 0.58, 0.62], [0.92, 0.92, 0.95], 'EAST RIVER BRIDGE', false);
+        // Twin Steel Suspension Towers (x = 740, x = 960)
+        for (const tx of [740, 960]) {
+          addPart(tx, 0, bz - 10, 5.5, 84, 5.5, [3, 1], [3, 1], [0.82, 0.24, 0.22], [0.86, 0.28, 0.24], 'BRIDGE TOWER', true);
+          addPart(tx, 0, bz + 10, 5.5, 84, 5.5, [3, 1], [3, 1], [0.82, 0.24, 0.22], [0.86, 0.28, 0.24], 'BRIDGE TOWER', true);
+          addPart(tx, 76, bz, 5.5, 5, 24, [3, 1], [3, 1], [0.82, 0.24, 0.22], [0.86, 0.28, 0.24], 'BRIDGE ARCH', true);
+        }
+        // Parabolic suspension cables & anchor points for awesome bridge swinging!
+        for (let i = 0; i <= 14; i++) {
+          const t = i / 14;
+          const cx = lerp(670, 1060, t);
+          const sag = Math.abs((cx - 850) / 110);
+          const cy = 28 + Math.min(54, sag * sag * 54);
+          mb.addBox(cx, cy, bz - 10, 26, 0.9, 0.9, [3, 1], [3, 1], [0.85, 0.88, 0.92], [0.9, 0.9, 0.94], 1);
+          mb.addBox(cx, cy, bz + 10, 26, 0.9, 0.9, [3, 1], [3, 1], [0.85, 0.88, 0.92], [0.9, 0.9, 0.94], 1);
+          this.addAnchor(cx, cy, bz - 10, 'BRIDGE CABLE', i % 2 === 0);
+          this.addAnchor(cx, cy, bz + 10, 'BRIDGE CABLE', i % 2 === 0);
+        }
+        this.landmarks.push({ name: 'East Bridge', x: 850, z: bz, color: '#38bdf8' });
+      }
+
+      // --- 24 HIDDEN SPIDER-TECH BACKPACK TOKENS ---
+      const tokenSpots = [
+        [0, 224, 80], [0, 160, 80], [-160, 182, 0], [160, 140, 0],
+        [-160, 132, 150], [-320, 2, 0], [0, 4, -280], [85, 14, -220],
+        [740, 86, 80], [960, 86, 80], [240, 120, 240], [-240, 95, 240],
+        [80, 110, -80], [-80, 105, -80], [320, 65, -160], [-320, 75, -160],
+        [400, 42, 320], [-400, 45, 320], [160, 88, 320], [-160, 92, -480],
+        [480, 36, 0], [-480, 48, 80], [0, 56, 400], [560, 30, 560]
+      ];
+      tokenSpots.forEach(([x, y, z], i) => {
+        const gY = Math.max(y, this.getSurfaceY(x, z) + 1.5);
+        this.tokens.push({ id: i, x, y: gY, z, collected: false });
+      });
+
+      // --- 8 AERIAL SWING / GLIDE CHALLENGE RINGS ---
+      const ringSpots = [
+        [0, 62, 160], [0, 58, 0], [-80, 54, -80], [-160, 48, -180],
+        [670, 38, 80], [790, 42, 80], [910, 42, 80], [1020, 38, 80]
+      ];
+      ringSpots.forEach(([x, y, z], i) => this.rings.push({ id: i, x, y, z, radius: 7.5, hitCooldown: 0 }));
+
+      this.staticMesh = mb.upload();
+    }
+
+    getSurfaceY(x, z) {
+      let best = (Math.abs(x) <= 640 && Math.abs(z) <= 640) ? 0 : -1.25;
+      const boxes = this.getCollidersNear(x, z, 2);
+      for (let i = 0; i < boxes.length; i++) {
+        const b = boxes[i];
+        if (x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ) {
+          if (b.maxY > best) best = b.maxY;
+        }
+      }
+      return best;
+    }
+
+    getDistrict(x, z) {
+      if (x > 640) return 'EAST RIVER BRIDGE';
+      if (x >= -200 && x <= 200 && z >= -440 && z <= -120) return 'CENTRAL PARK';
+      if (x >= -440 && x <= -220 && z >= -120 && z <= 120) return 'TIMES SQUARE';
+      if (x >= -200 && x <= 200 && z >= -110 && z <= 280) return 'MIDTOWN SKYLINE';
+      if (x > 200 && z > 120) return 'FINANCIAL HARBOR';
+      return 'LOWER MANHATTAN';
+    }
+
+    // Resolve Sphere/Capsule AABB collision; also returns wall normal for wall-running
+    resolveCollisions(pos, vel, radius = 0.55, height = 1.85) {
+      const result = { grounded: false, groundY: -10, wallNormal: null, wallBox: null };
+      const inIsland = Math.abs(pos.x) <= 640 && Math.abs(pos.z) <= 640;
+      const baseFloor = inIsland ? 0 : -1.4;
+      if (pos.y <= baseFloor + 0.06 && vel.y <= 0.5) {
+        pos.y = baseFloor;
+        if (vel.y < 0) vel.y = 0;
+        result.grounded = true;
+        result.groundY = baseFloor;
+      }
+
+      const boxes = this.getCollidersNear(pos.x, pos.z, radius + 3);
+      for (let i = 0; i < boxes.length; i++) {
+        const b = boxes[i];
+        if (pos.y >= b.maxY + 0.08 || pos.y + height <= b.minY) continue;
+        const cx = clamp(pos.x, b.minX, b.maxX);
+        const cz = clamp(pos.z, b.minZ, b.maxZ);
+        const dx = pos.x - cx, dz = pos.z - cz;
+        const distSq = dx * dx + dz * dz;
+
+        if (distSq < radius * radius) {
+          // Step-up / ledge landing check
+          if (pos.y >= b.maxY - 1.35 && vel.y <= 3.5) {
+            pos.y = b.maxY;
+            if (vel.y < 0) vel.y = 0;
+            result.grounded = true;
+            result.groundY = Math.max(result.groundY, b.maxY);
+            continue;
+          }
+          // Push horizontally out of wall
+          const dist = Math.sqrt(distSq);
+          let nx = 0, nz = 0, pen = 0;
+          if (dist > 1e-5) {
+            nx = dx / dist; nz = dz / dist; pen = radius - dist;
+          } else {
+            // Inside box fallback: push toward nearest face
+            const dl = pos.x - b.minX, dr = b.maxX - pos.x;
+            const df = pos.z - b.minZ, db = b.maxZ - pos.z;
+            const m = Math.min(dl, dr, df, db);
+            if (m === dl) { nx = -1; pen = dl + radius; }
+            else if (m === dr) { nx = 1; pen = dr + radius; }
+            else if (m === df) { nz = -1; pen = df + radius; }
+            else { nz = 1; pen = db + radius; }
+          }
+          pos.x += nx * pen;
+          pos.z += nz * pen;
+          const vn = vel.x * nx + vel.z * nz;
+          if (vn < 0) {
+            vel.x -= nx * vn;
+            vel.z -= nz * vn;
+          }
+          if (b.kind === 'building' && b.maxY - b.minY > 4) {
+            result.wallNormal = { x: nx, y: 0, z: nz };
+            result.wallBox = b;
+          }
+        }
+      }
+
+      // Also check direct rooftop standing when just above a box top
+      if (!result.grounded) {
+        for (let i = 0; i < boxes.length; i++) {
+          const b = boxes[i];
+          if (pos.x >= b.minX - radius * 0.6 && pos.x <= b.maxX + radius * 0.6 &&
+              pos.z >= b.minZ - radius * 0.6 && pos.z <= b.maxZ + radius * 0.6) {
+            if (pos.y <= b.maxY + 0.08 && pos.y >= b.maxY - 0.6 && vel.y <= 0.5) {
+              pos.y = b.maxY;
+              vel.y = 0;
+              result.grounded = true;
+              result.groundY = Math.max(result.groundY, b.maxY);
+            }
+          }
+        }
+      }
+      return result;
+    }
+
+    findSwingAnchor(pos, forwardDir, velocity) {
+      const candidates = this.getAnchorsNear(pos.x, pos.z, 105);
+      const moveDir = v3Len(velocity) > 5 ? v3Norm(v3(velocity.x, 0, velocity.z)) : v3Norm(v3(forwardDir.x, 0, forwardDir.z));
+      let best = null, bestScore = -1e9;
+
+      for (let i = 0; i < candidates.length; i++) {
+        const a = candidates[i];
+        const dy = a.y - pos.y;
+        if (dy < 3.5 || dy > 86) continue;
+        const dx = a.x - pos.x, dz = a.z - pos.z;
+        const d = Math.hypot(dx, dy, dz);
+        if (d < 10 || d > 92) continue;
+
+        const dirXZ = v3Norm(v3(dx, 0, dz));
+        const fwdDot = dirXZ.x * moveDir.x + dirXZ.z * moveDir.z;
+        if (fwdDot < -0.25) continue;
+
+        // Score prefers anchors ahead, high enough for a clean arc, slightly offset laterally
+        const lat = Math.abs(dirXZ.x * moveDir.z - dirXZ.z * moveDir.x);
+        const score = fwdDot * 45 + clamp(dy, 8, 42) * 0.9 - Math.abs(d - 34) * 0.45 + lat * 12;
+        if (score > bestScore) {
+          bestScore = score;
+          best = a;
+        }
+      }
+
+      if (best) return { x: best.x, y: best.y, z: best.z, label: best.label, isDrone: false };
+      // Fallback high-altitude Stark Drone anchor over open Central Park / Harbor water
+      return {
+        x: pos.x + moveDir.x * 26 + (Math.random() > 0.5 ? 1 : -1) * moveDir.z * 8,
+        y: Math.max(pos.y + 34, 42),
+        z: pos.z + moveDir.z * 26 - (Math.random() > 0.5 ? 1 : -1) * moveDir.x * 8,
+        label: 'WEB DRONE',
+        isDrone: true
+      };
+    }
+
+    findZipTarget(pos, camForward) {
+      const candidates = this.getAnchorsNear(pos.x, pos.z, 118);
+      let best = null, bestScore = -1e9;
+      for (let i = 0; i < candidates.length; i++) {
+        const a = candidates[i];
+        if (!a.isZip) continue;
+        const to = v3Sub(a, pos);
+        const dist = v3Len(to);
+        if (dist < 8 || dist > 115) continue;
+        const align = v3Dot(v3Scale(to, 1 / dist), camForward);
+        if (align < 0.78) continue; // ~38 deg cone
+        const score = align * 120 - dist * 0.35;
+        if (score > bestScore) {
+          bestScore = score;
+          best = { x: a.x, y: a.y + 0.3, z: a.z, label: a.label, dist };
+        }
+      }
+      return best;
+    }
+  }
+
+  const world = new CityWorld();
+
+  // =========================================================================
+  // 6. SPIDER-MAN PLAYER, WEB-STRING PHYSICS, WALL-RUN & WEB-SHOOTER
+  // =========================================================================
+  const SUITS = [
+    { id: 'classic', name: 'Classic Spider',  primary: [0.88, 0.13, 0.17], secondary: [0.09, 0.24, 0.66], accent: [0.08, 0.08, 0.10], eye: [0.98, 0.99, 1.0] },
+    { id: 'symbiote', name: 'Symbiote Black', primary: [0.08, 0.08, 0.10], secondary: [0.14, 0.16, 0.20], accent: [0.96, 0.97, 1.00], eye: [0.98, 0.99, 1.0] },
+    { id: 'iron',    name: 'Iron Spider',     primary: [0.76, 0.10, 0.14], secondary: [0.18, 0.08, 0.12], accent: [0.96, 0.76, 0.20], eye: [0.42, 0.94, 1.0] },
+    { id: 'miles',   name: 'Miles Morales',   primary: [0.11, 0.11, 0.14], secondary: [0.88, 0.13, 0.24], accent: [0.90, 0.16, 0.25], eye: [0.98, 0.99, 1.0] }
+  ];
+
+  class SpiderPlayer {
+    constructor(audio) {
+      this.audio = audio;
+      this.pos = v3(0, 38.3, 58); // Start perched on Empire Spire North Terrace overlooking Midtown & Central Park!
+      this.vel = v3(0, 0, 0);
+      this.yaw = Math.PI;        // Character facing yaw
+      this.camYaw = Math.PI;     // Camera orbit yaw
+      this.camPitch = 0.22;
+      this.camPos = v3(0, 41, 64);
+      this.camLook = v3(0, 39.5, 58);
+      this.fov = 65;
+
+      this.suitIdx = 0;
+      this.hp = 100; this.maxHp = 100;
+      this.focus = 60; this.maxFocus = 100;
+      this.xp = 0; this.level = 1;
+      this.combo = 0; this.comboTimer = 0;
+
+      // Traversal state
+      this.grounded = false;
+      this.wallRunning = false;
+      this.wallNormal = null;
+      this.gliding = false;
+      this.diving = false;
+      this.swinging = false;
+      this.swingAnchor = null;
+      this.swingLen = 28;
+      this.swingHand = 'right';
+      this.swingAge = 0;
+      this.zipping = false;
+      this.zipTarget = null;
+      this.zipTimer = 0;
+      this.flipTimer = 0;
+      this.dodgeTimer = 0;
+      this.attackTimer = 0;
+      this.attackStep = 0;
+      this.hurtFlash = 0;
+      this.senseFlash = 0;
+      this.airJumps = 1;
+      this.animTime = 0;
+      this.stateName = 'ROOFTOP PERCH';
+
+      this.webBolts = [];   // Active Q web-shot projectiles
+      this.webSplats = [];  // Temporary web-lines stuck to walls/ground
+      this.particles = [];  // Sparks, dust, photo flashes, shockwaves
+      this.previewAnchor = null;
+      this.zipCandidate = null;
+    }
+
+    get suit() { return SUITS[this.suitIdx]; }
+
+    addXP(amount) {
+      this.xp += amount;
+      const newLvl = 1 + Math.floor(this.xp / 250);
+      if (newLvl > this.level) {
+        this.level = newLvl;
+        this.maxHp = 100 + (this.level - 1) * 15;
+        this.hp = this.maxHp;
+        this.audio.chime(720);
+        showToast(`LEVEL UP! SPIDER-LEVEL ${this.level} (+15 MAX HP)`, 3.5);
+      }
+    }
+
+    addCombo(hits = 1) {
+      this.combo += hits;
+      this.comboTimer = 3.8;
+      this.focus = Math.min(this.maxFocus, this.focus + 7 * hits);
+    }
+
+    heal() {
+      if (this.focus < 30 || this.hp >= this.maxHp) return false;
+      this.focus -= 30;
+      this.hp = Math.min(this.maxHp, this.hp + 45);
+      this.audio.chime(580);
+      this.spawnParticles(this.pos, [0.3, 1.0, 0.55], 16, 6);
+      showToast('BIO-HEAL RESTORED +45 HP', 2.0);
+      return true;
+    }
+
+    takeDamage(dmg) {
+      if (this.dodgeTimer > 0) {
+        this.focus = Math.min(this.maxFocus, this.focus + 15);
+        showToast('SPIDER-SENSE PERFECT DODGE! +15 FOCUS', 1.6);
+        return;
+      }
+      this.hp = Math.max(0, this.hp - dmg);
+      this.hurtFlash = 0.45;
+      this.combo = 0;
+      this.audio.hit(true);
+    }
+
+    spawnParticles(pos, col, count = 12, speed = 8) {
+      for (let i = 0; i < count; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const b = (Math.random() - 0.3) * 2;
+        const s = (0.4 + Math.random() * 0.8) * speed;
+        this.particles.push({
+          x: pos.x, y: pos.y + 0.9, z: pos.z,
+          vx: Math.cos(a) * s, vy: b * s * 0.7 + 2, vz: Math.sin(a) * s,
+          col, life: 0.35 + Math.random() * 0.35, maxLife: 0.7, size: 0.16 + Math.random() * 0.18
+        });
+      }
+    }
+
+    getCamForward() {
+      const cp = Math.cos(this.camPitch);
+      return v3Norm({
+        x: Math.sin(this.camYaw) * cp,
+        y: -Math.sin(this.camPitch),
+        z: Math.cos(this.camYaw) * cp
+      });
+    }
+    getCamRight() {
+      return v3Norm({ x: Math.cos(this.camYaw), y: 0, z: -Math.sin(this.camYaw) });
+    }
+
+    startSwing() {
+      if (this.swinging) return;
+      const fwd = this.getCamForward();
+      const anchor = world.findSwingAnchor(this.pos, fwd, this.vel);
+      this.swingAnchor = anchor;
+      this.swinging = true;
+      this.zipping = false;
+      this.gliding = false;
+      this.diving = false;
+      this.wallRunning = false;
+      this.swingAge = 0;
+      this.swingHand = this.swingHand === 'right' ? 'left' : 'right';
+      const dist = v3Dist(this.pos, anchor);
+      // Gently shorten rope if low near ground so street-skim arcs never scrape asphalt
+      const streetClear = Math.max(0, anchor.y - (world.getSurfaceY(this.pos.x, this.pos.z) + 3.2));
+      this.swingLen = clamp(Math.min(dist, streetClear > 12 ? streetClear : dist), 14, 72);
+      if (this.grounded) {
+        this.vel.y = Math.max(this.vel.y, 12);
+        this.pos.y += 0.6;
+        this.grounded = false;
+      }
+      this.audio.thwip(0.95 + Math.random() * 0.14);
+    }
+
+    releaseSwing(boostJump = false) {
+      if (!this.swinging) return;
+      this.swinging = false;
+      this.swingAnchor = null;
+      if (boostJump) {
+        const fwd = this.getCamForward();
+        const flatFwd = v3Norm(v3(fwd.x, 0, fwd.z));
+        this.vel.x += flatFwd.x * 11;
+        this.vel.z += flatFwd.z * 11;
+        this.vel.y = Math.max(this.vel.y + 11, 17);
+        this.flipTimer = 0.62;
+        this.airJumps = 1;
+        this.audio.thwip(1.22);
+      }
+    }
+
+    triggerWebZip() {
+      if (!this.zipCandidate) return false;
+      this.releaseSwing(false);
+      this.gliding = false;
+      this.diving = false;
+      this.wallRunning = false;
+      this.zipping = true;
+      this.zipTarget = { ...this.zipCandidate };
+      this.zipTimer = 0;
+      this.audio.thwip(1.18);
+      return true;
+    }
+
+    fireWebShot(enemies) {
+      const origin = v3(this.pos.x, this.pos.y + 1.35, this.pos.z);
+      let dir = this.getCamForward();
+      // Soft auto-aim toward closest enemy near reticle
+      let bestE = null, bestScore = 0.86;
+      for (const e of enemies) {
+        if (e.hp <= 0) continue;
+        const to = v3Sub(v3(e.x, e.y + 1.1, e.z), origin);
+        const d = v3Len(to);
+        if (d > 65) continue;
+        const align = v3Dot(v3Scale(to, 1 / d), dir);
+        if (align > bestScore) { bestScore = align; bestE = e; }
+      }
+      if (bestE) {
+        dir = v3Norm(v3Sub(v3(bestE.x, bestE.y + 1.1, bestE.z), origin));
+      }
+      this.webBolts.push({
+        origin: { ...origin },
+        pos: { ...origin },
+        vel: v3Scale(dir, 115),
+        life: 0.9
+      });
+      this.audio.thwip(1.32);
+      this.attackTimer = 0.16;
+    }
+
+    jump() {
+      if (this.swinging) {
+        this.releaseSwing(true);
+        return;
+      }
+      if (this.zipping) {
+        this.zipping = false;
+        this.vel.y = 16;
+        this.flipTimer = 0.55;
+        return;
+      }
+      if (this.wallRunning && this.wallNormal) {
+        this.wallRunning = false;
+        this.vel.x = this.wallNormal.x * 16;
+        this.vel.z = this.wallNormal.z * 16;
+        this.vel.y = 18;
+        this.flipTimer = 0.5;
+        this.airJumps = 1;
+        this.audio.thwip(1.1);
+        return;
+      }
+      if (this.grounded) {
+        this.grounded = false;
+        this.vel.y = 16.2;
+        this.pos.y += 0.25;
+        this.airJumps = 1;
+      } else if (this.airJumps > 0) {
+        this.airJumps--;
+        this.vel.y = Math.max(this.vel.y * 0.35 + 13.5, 13.5);
+        this.flipTimer = 0.52;
+        this.spawnParticles(this.pos, [0.95, 0.98, 1.0], 8, 5);
+      }
+    }
+
+    update(dt, input, enemies) {
+      this.animTime += dt;
+      if (this.hurtFlash > 0) this.hurtFlash = Math.max(0, this.hurtFlash - dt);
+      if (this.senseFlash > 0) this.senseFlash = Math.max(0, this.senseFlash - dt);
+      if (this.flipTimer > 0) this.flipTimer = Math.max(0, this.flipTimer - dt);
+      if (this.dodgeTimer > 0) this.dodgeTimer = Math.max(0, this.dodgeTimer - dt);
+      if (this.attackTimer > 0) this.attackTimer = Math.max(0, this.attackTimer - dt);
+      if (this.comboTimer > 0) {
+        this.comboTimer -= dt;
+        if (this.comboTimer <= 0) this.combo = 0;
+      }
+
+      const camFwd = this.getCamForward();
+      const flatFwd = v3Norm(v3(camFwd.x, 0, camFwd.z));
+      const right = this.getCamRight();
+
+      const moveInX = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+      const moveInZ = (input.fwd ? 1 : 0) - (input.back ? 1 : 0);
+      const wishDir = v3Norm(v3Add(v3Scale(flatFwd, moveInZ), v3Scale(right, moveInX)));
+      const hasInput = Math.abs(moveInX) + Math.abs(moveInZ) > 0.01;
+      const swingHeld = input.rmb || (input.shift && !this.grounded && !this.wallRunning);
+
+      // Find targets for UI reticles
+      this.zipCandidate = world.findZipTarget(this.pos, camFwd);
+      this.previewAnchor = (!this.swinging && !this.grounded) ? world.findSwingAnchor(this.pos, camFwd, this.vel) : null;
+
+      // Handle Web-Swing initiation / release
+      if (swingHeld && !this.swinging && !this.zipping && !this.wallRunning) {
+        if (!this.grounded || input.rmb) this.startSwing();
+      } else if (!swingHeld && this.swinging) {
+        this.releaseSwing(false);
+      }
+
+      // Physics Branches
+      if (this.zipping && this.zipTarget) {
+        this.zipTimer += dt;
+        const to = v3Sub(this.zipTarget, this.pos);
+        const dist = v3Len(to);
+        if (dist < 2.2 || this.zipTimer > 1.4) {
+          this.zipping = false;
+          this.vel = v3(to.x * 1.4, 7.5, to.z * 1.4);
+          this.airJumps = 1;
+        } else {
+          const dir = v3Scale(to, 1 / dist);
+          const spd = 52;
+          this.vel = v3Scale(dir, spd);
+          this.pos = v3Add(this.pos, v3Scale(this.vel, dt));
+          this.yaw = Math.atan2(dir.x, dir.z);
+          const zCol = world.resolveCollisions(this.pos, this.vel, 0.5, 1.8);
+          if (zCol.grounded) { this.zipping = false; this.grounded = true; }
+        }
+        this.stateName = 'DUAL WEB-ZIP';
+      } else if (this.swinging && this.swingAnchor) {
+        this.swingAge += dt;
+        // Gravity + Forward Swing Pump + Steering
+        this.vel.y -= 28 * dt;
+        if (input.fwd || input.shift || input.rmb) {
+          const pumpDir = v3Len(v3(this.vel.x, 0, this.vel.z)) > 4
+            ? v3Norm(v3(this.vel.x, 0, this.vel.z))
+            : flatFwd;
+          this.vel.x += pumpDir.x * 23 * dt;
+          this.vel.z += pumpDir.z * 23 * dt;
+        }
+        if (hasInput) {
+          this.vel.x += wishDir.x * 17 * dt;
+          this.vel.z += wishDir.z * 17 * dt;
+        }
+
+        // Integrate & enforce taut Web-String pendulum constraint
+        this.pos = v3Add(this.pos, v3Scale(this.vel, dt));
+        const toPlayer = v3Sub(this.pos, this.swingAnchor);
+        const dist = v3Len(toPlayer);
+        if (dist > this.swingLen && dist > 1e-4) {
+          const n = v3Scale(toPlayer, 1 / dist);
+          this.pos = v3Add(this.swingAnchor, v3Scale(n, this.swingLen));
+          const vr = v3Dot(this.vel, n);
+          if (vr > 0) {
+            this.vel = v3Sub(this.vel, v3Scale(n, vr));
+          }
+          // Gentle reel-in when near ground so swings soar up avenues!
+          const gY = world.getSurfaceY(this.pos.x, this.pos.z);
+          if (this.pos.y < gY + 6 && this.swingLen > 14) {
+            this.swingLen -= 14 * dt;
+            this.vel.y += 14 * dt;
+          }
+        }
+        // Speed cap + slight air drag
+        const spd = v3Len(this.vel);
+        if (spd > 74) this.vel = v3Scale(this.vel, 74 / spd);
+        const sCol = world.resolveCollisions(this.pos, this.vel, 0.55, 1.85);
+        if (sCol.grounded) {
+          this.pos.y += 0.35;
+          this.vel.y = Math.max(this.vel.y, 4);
+        }
+        if (v3Len(v3(this.vel.x, 0, this.vel.z)) > 1.5) {
+          this.yaw = Math.atan2(this.vel.x, this.vel.z);
+        }
+        this.stateName = 'WEB-SWINGING';
+      } else if (this.gliding && !this.grounded) {
+        // Web-Wings aerodynamic glide
+        this.vel.y = lerp(this.vel.y, -4.2, dt * 3.5);
+        const targetSpd = input.shift ? 44 : 33;
+        const steer = hasInput ? wishDir : flatFwd;
+        this.vel.x = lerp(this.vel.x, steer.x * targetSpd, dt * 2.6);
+        this.vel.z = lerp(this.vel.z, steer.z * targetSpd, dt * 2.6);
+        this.pos = v3Add(this.pos, v3Scale(this.vel, dt));
+        const gCol = world.resolveCollisions(this.pos, this.vel, 0.55, 1.85);
+        if (gCol.grounded) { this.grounded = true; this.gliding = false; }
+        this.yaw = Math.atan2(this.vel.x, this.vel.z);
+        this.stateName = 'WEB-WINGS GLIDE';
+      } else {
+        // Ground, Wall-Run, or Freefall/Dive
+        if (this.wallRunning && this.wallNormal) {
+          const climbSpd = input.shift ? 24 : 11;
+          this.vel.y = input.fwd ? climbSpd : (input.back ? -10 : 0);
+          const wallTangent = v3(-this.wallNormal.z, 0, this.wallNormal.x);
+          const lat = v3Dot(wishDir, wallTangent) * 14;
+          this.vel.x = wallTangent.x * lat - this.wallNormal.x * 4;
+          this.vel.z = wallTangent.z * lat - this.wallNormal.z * 4;
+          this.pos = v3Add(this.pos, v3Scale(this.vel, dt));
+          this.yaw = Math.atan2(-this.wallNormal.x, -this.wallNormal.z);
+
+          // Test if still touching wall or reached rooftop ledge!
+          const testCol = world.resolveCollisions(this.pos, this.vel, 0.55, 1.85);
+          if (!testCol.wallNormal) {
+            this.wallRunning = false;
+            this.vel.y = Math.max(this.vel.y, 11);
+            this.vel.x += -this.wallNormal.x * 8;
+            this.vel.z += -this.wallNormal.z * 8;
+          }
+          this.stateName = input.shift ? 'WALL-RUNNING' : 'WALL-CRAWLING';
+        } else {
+          if (this.grounded) {
+            const maxSpd = input.shift ? 21 : 10;
+            if (hasInput) {
+              this.vel.x = lerp(this.vel.x, wishDir.x * maxSpd, dt * 12);
+              this.vel.z = lerp(this.vel.z, wishDir.z * maxSpd, dt * 12);
+              this.yaw = Math.atan2(this.vel.x, this.vel.z);
+            } else {
+              this.vel.x *= Math.exp(-10 * dt);
+              this.vel.z *= Math.exp(-10 * dt);
+            }
+            this.vel.y -= 28 * dt;
+            this.diving = false;
+            this.gliding = false;
+          } else {
+            this.diving = input.crouch;
+            const grav = this.diving ? 54 : 28;
+            this.vel.y -= grav * dt;
+            if (hasInput) {
+              this.vel.x += wishDir.x * 22 * dt;
+              this.vel.z += wishDir.z * 22 * dt;
+            }
+            this.vel.x *= Math.exp(-0.22 * dt);
+            this.vel.z *= Math.exp(-0.22 * dt);
+            const hSpd = Math.hypot(this.vel.x, this.vel.z);
+            if (hSpd > 2) this.yaw = Math.atan2(this.vel.x, this.vel.z);
+          }
+
+          this.pos = v3Add(this.pos, v3Scale(this.vel, dt));
+          const col = world.resolveCollisions(this.pos, this.vel, 0.55, 1.85);
+          this.grounded = col.grounded;
+          if (this.grounded) {
+            this.airJumps = 1;
+            this.diving = false;
+            this.gliding = false;
+            const hSpd = Math.hypot(this.vel.x, this.vel.z);
+            this.stateName = hSpd > 13 ? 'PARKOUR SPRINT' : (hSpd > 1.2 ? 'STREET RUN' : (this.pos.y > 10 ? 'ROOFTOP PERCH' : 'STREET PATROL'));
+          } else if (col.wallNormal && (input.fwd || input.shift)) {
+            this.wallRunning = true;
+            this.wallNormal = col.wallNormal;
+            this.diving = false;
+            this.gliding = false;
+          } else {
+            this.stateName = this.diving ? 'DIVE BOMB' : 'FREEFALL ACROBATICS';
+          }
+        }
+      }
+
+      // World Island Safety Bounds
+      this.pos.x = clamp(this.pos.x, -720, 1120);
+      this.pos.z = clamp(this.pos.z, -720, 720);
+      if (this.pos.y < -1.1) {
+        // Bounce cleanly out of harbor water with a web-launch!
+        this.pos.y = -0.8;
+        this.vel.y = 22;
+        this.spawnParticles(this.pos, [0.55, 0.88, 1.0], 14, 7);
+      }
+
+      // Update Web-Shooter Projectiles & Hits
+      for (let i = this.webBolts.length - 1; i >= 0; i--) {
+        const b = this.webBolts[i];
+        b.life -= dt;
+        b.pos = v3Add(b.pos, v3Scale(b.vel, dt));
+        let remove = b.life <= 0;
+
+        // Check enemy hits
+        for (const e of enemies) {
+          if (e.hp <= 0) continue;
+          if (v3Dist(b.pos, v3(e.x, e.y + 1.1, e.z)) < (e.isBoss ? 2.4 : 1.5)) {
+            e.webHits = (e.webHits || 0) + 1;
+            e.webTimer = e.isBoss ? 2.4 : 5.5;
+            e.hp -= e.isBoss ? 8 : 14;
+            this.addCombo(1);
+            this.audio.hit(false);
+            this.spawnParticles(b.pos, [0.95, 0.98, 1.0], 10, 6);
+            if (!e.isBoss && e.webHits >= 3) {
+              e.webbed = true;
+              e.hp = 0;
+              this.addXP(35);
+              showToast('THUG WEB-COCOONED! +35 XP', 1.6);
+            }
+            remove = true;
+            break;
+          }
+        }
+        // Check building/ground web-splat
+        if (!remove && b.pos.y <= world.getSurfaceY(b.pos.x, b.pos.z) + 0.15) {
+          this.webSplats.push({ a: { ...b.origin }, b: { ...b.pos }, life: 0.45 });
+          remove = true;
+        }
+        if (remove) this.webBolts.splice(i, 1);
+      }
+      for (let i = this.webSplats.length - 1; i >= 0; i--) {
+        this.webSplats[i].life -= dt;
+        if (this.webSplats[i].life <= 0) this.webSplats.splice(i, 1);
+      }
+
+      // Particles update
+      for (let i = this.particles.length - 1; i >= 0; i--) {
+        const p = this.particles[i];
+        p.life -= dt;
+        p.vy -= 18 * dt;
+        p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+        if (p.life <= 0) this.particles.splice(i, 1);
+      }
+
+      // Collectibles & Challenge Rings
+      for (const tok of world.tokens) {
+        if (!tok.collected && v3Dist(this.pos, tok) < 3.2) {
+          tok.collected = true;
+          this.addXP(100);
+          this.audio.chime(780);
+          this.spawnParticles(tok, [0.3, 0.9, 1.0], 18, 9);
+          const count = world.tokens.filter(t => t.collected).length;
+          showToast(`SPIDER BACKPACK FOUND (${count}/${world.tokens.length}) +100 XP!`, 3.0);
+        }
+      }
+      for (const ring of world.rings) {
+        if (ring.hitCooldown > 0) ring.hitCooldown -= dt;
+        else if (v3Dist(this.pos, ring) < ring.radius) {
+          ring.hitCooldown = 6.0;
+          this.vel = v3Add(this.vel, v3Scale(flatFwd, 12));
+          this.vel.y = Math.max(this.vel.y, 10);
+          this.focus = Math.min(this.maxFocus, this.focus + 20);
+          this.addXP(50);
+          this.audio.chime(880);
+          showToast('AERIAL RING BOOST! +50 XP', 2.0);
+        }
+      }
+
+      // Smooth Dynamic Camera + Building Occlusion Prevention
+      const spd = v3Len(this.vel);
+      this.audio.setWind(this.grounded ? 0 : spd);
+      const targetFov = clamp(64 + (spd - 15) * 0.42, 64, 86);
+      this.fov = lerp(this.fov, targetFov, dt * 5);
+
+      const camDist = this.swinging ? 7.8 : (this.gliding ? 7.4 : 6.0);
+      const desiredEye = {
+        x: this.pos.x - camFwd.x * camDist + right.x * 0.65,
+        y: this.pos.y + 1.9 - camFwd.y * camDist,
+        z: this.pos.z - camFwd.z * camDist + right.z * 0.65
+      };
+      // Prevent camera clipping below ground or inside buildings
+      const floorAtCam = world.getSurfaceY(desiredEye.x, desiredEye.z) + 0.65;
+      if (desiredEye.y < floorAtCam) desiredEye.y = floorAtCam;
+
+      const camBoxes = world.getCollidersNear(desiredEye.x, desiredEye.z, 2);
+      for (const b of camBoxes) {
+        if (desiredEye.x > b.minX && desiredEye.x < b.maxX &&
+            desiredEye.z > b.minZ && desiredEye.z < b.maxZ &&
+            desiredEye.y < b.maxY && desiredEye.y > b.minY) {
+          desiredEye.y = Math.min(b.maxY + 0.6, this.pos.y + 4.5);
+        }
+      }
+
+      const camLerp = 1 - Math.exp(-15 * dt);
+      this.camPos.x = lerp(this.camPos.x, desiredEye.x, camLerp);
+      this.camPos.y = lerp(this.camPos.y, desiredEye.y, camLerp);
+      this.camPos.z = lerp(this.camPos.z, desiredEye.z, camLerp);
+      this.camLook = { x: this.pos.x, y: this.pos.y + 1.35, z: this.pos.z };
+    }
+
+    getWristWorldPos(side = 'right') {
+      const s = side === 'right' ? 1 : -1;
+      const sx = Math.cos(this.yaw) * s * 0.48;
+      const sz = -Math.sin(this.yaw) * s * 0.48;
+      const fx = Math.sin(this.yaw) * 0.25;
+      const fz = Math.cos(this.yaw) * 0.25;
+      return {
+        x: this.pos.x + sx + fx,
+        y: this.pos.y + (this.swinging ? 1.85 : 1.35),
+        z: this.pos.z + sz + fz
+      };
+    }
+
+    render() {
+      const s = this.suit;
+      const hSpd = Math.hypot(this.vel.x, this.vel.z);
+      const runCycle = this.animTime * (this.grounded ? (hSpd > 12 ? 15 : 9) : 6);
+      const legSwing = this.grounded && hSpd > 1 ? Math.sin(runCycle) * 0.72 : (this.swinging ? 0.55 : 0.25);
+      const armSwing = this.grounded && hSpd > 1 ? -Math.sin(runCycle) * 0.65 : 0.35;
+
+      // Body tilt for swinging, diving, gliding, or flips
+      let pitch = 0, roll = 0;
+      if (this.flipTimer > 0) pitch = (1 - this.flipTimer / 0.6) * Math.PI * 2;
+      else if (this.diving) pitch = 1.32;
+      else if (this.gliding) pitch = 1.15;
+      else if (this.swinging) pitch = clamp(-this.vel.y * 0.015, -0.45, 0.55);
+      else if (this.wallRunning) pitch = -0.55;
+      else if (this.grounded && hSpd > 10) pitch = 0.22;
+
+      const sinY = Math.sin(this.yaw), cosY = Math.cos(this.yaw);
+      const rx = cosY, rz = -sinY; // right vector in XZ
+      const fx = sinY, fz = cosY;  // forward vector in XZ
+
+      const localToWorld = (lx, ly, lz) => {
+        // Apply pitch around local X before yaw around Y
+        const cp = Math.cos(pitch), sp = Math.sin(pitch);
+        const py = (ly - 0.95) * cp - lz * sp + 0.95;
+        const pz = (ly - 0.95) * sp + lz * cp;
+        return {
+          x: this.pos.x + rx * lx + fx * pz,
+          y: this.pos.y + py,
+          z: this.pos.z + rz * lx + fz * pz
+        };
+      };
+
+      // Torso (Primary Red + Secondary Blue sides)
+      const chest = localToWorld(0, 1.24, 0);
+      dynAddBox(chest.x, chest.y, chest.z, 0.46, 0.54, 0.27, pitch, this.yaw, roll, ...s.primary);
+      // Chest Spider Emblem
+      const emb = localToWorld(0, 1.26, 0.145);
+      dynAddBox(emb.x, emb.y, emb.z, 0.16, 0.18, 0.04, pitch, this.yaw, roll, ...s.accent);
+      // Waist / Hips
+      const waist = localToWorld(0, 0.88, 0);
+      dynAddBox(waist.x, waist.y, waist.z, 0.39, 0.24, 0.24, pitch, this.yaw, roll, ...s.secondary);
+
+      // Head + Expressive Spider-Man White Lens Eyes!
+      const head = localToWorld(0, 1.66, 0.02);
+      dynAddBox(head.x, head.y, head.z, 0.30, 0.32, 0.30, pitch, this.yaw, roll, ...s.primary);
+      const eyeL = localToWorld(-0.075, 1.68, 0.155);
+      const eyeR = localToWorld(0.075, 1.68, 0.155);
+      dynAddBox(eyeL.x, eyeL.y, eyeL.z, 0.09, 0.065, 0.04, pitch, this.yaw, 0.24, ...s.eye, 2.8);
+      dynAddBox(eyeR.x, eyeR.y, eyeR.z, 0.09, 0.065, 0.04, pitch, this.yaw, -0.24, ...s.eye, 2.8);
+
+      // Legs (Thighs = secondary, Boots = primary)
+      const lHip = localToWorld(-0.12, 0.54, Math.sin(legSwing) * 0.18);
+      const rHip = localToWorld( 0.12, 0.54, -Math.sin(legSwing) * 0.18);
+      dynAddBox(lHip.x, lHip.y, lHip.z, 0.17, 0.44, 0.18, pitch + legSwing, this.yaw, 0, ...s.secondary);
+      dynAddBox(rHip.x, rHip.y, rHip.z, 0.17, 0.44, 0.18, pitch - legSwing, this.yaw, 0, ...s.secondary);
+      const lBoot = localToWorld(-0.12, 0.20, Math.sin(legSwing) * 0.28);
+      const rBoot = localToWorld( 0.12, 0.20, -Math.sin(legSwing) * 0.28);
+      dynAddBox(lBoot.x, lBoot.y, lBoot.z, 0.15, 0.36, 0.22, pitch + legSwing * 0.6, this.yaw, 0, ...s.primary);
+      dynAddBox(rBoot.x, rBoot.y, rBoot.z, 0.15, 0.36, 0.22, pitch - legSwing * 0.6, this.yaw, 0, ...s.primary);
+
+      // Arms (Reach upward when swinging or forward when punching/zipping!)
+      const lPitch = (this.swinging && this.swingHand === 'left') || this.zipping ? -2.4 : (this.attackTimer > 0 ? -1.4 : pitch + armSwing);
+      const rPitch = (this.swinging && this.swingHand === 'right') || this.zipping ? -2.4 : (this.attackTimer > 0 ? -1.4 : pitch - armSwing);
+      const lArm = localToWorld(-0.32, (this.swinging && this.swingHand === 'left') ? 1.56 : 1.18, 0.08);
+      const rArm = localToWorld( 0.32, (this.swinging && this.swingHand === 'right') ? 1.56 : 1.18, 0.08);
+      dynAddBox(lArm.x, lArm.y, lArm.z, 0.14, 0.56, 0.15, lPitch, this.yaw, this.gliding ? 0.9 : 0.1, ...s.primary);
+      dynAddBox(rArm.x, rArm.y, rArm.z, 0.14, 0.56, 0.15, rPitch, this.yaw, this.gliding ? -0.9 : -0.1, ...s.primary);
+
+      // Web-Wings between arms & torso when gliding!
+      if (this.gliding) {
+        const lw = localToWorld(-0.46, 1.24, -0.05);
+        const rw = localToWorld( 0.46, 1.24, -0.05);
+        dynAddBox(lw.x, lw.y, lw.z, 0.58, 0.04, 0.45, pitch, this.yaw, 0.15, 0.92, 0.96, 1.0, 2.8);
+        dynAddBox(rw.x, rw.y, rw.z, 0.58, 0.04, 0.45, pitch, this.yaw, -0.15, 0.92, 0.96, 1.0, 2.8);
+      }
+
+      // Active 3D Web String(s)!
+      if (this.swinging && this.swingAnchor) {
+        const wrist = this.getWristWorldPos(this.swingHand);
+        const extendT = clamp(this.swingAge / 0.075, 0.18, 1);
+        const tip = {
+          x: lerp(wrist.x, this.swingAnchor.x, extendT),
+          y: lerp(wrist.y, this.swingAnchor.y, extendT),
+          z: lerp(wrist.z, this.swingAnchor.z, extendT)
+        };
+        const whip = Math.max(0, 1 - this.swingAge * 6.5) * 0.65;
+        dynAddWebString(wrist, tip, this.camPos, whip, 0.15, 0.09, this.animTime * 22);
+        // If fallback Web Drone anchor was used over central park/water, draw visible Stark drone!
+        if (this.swingAnchor.isDrone) {
+          dynAddBox(this.swingAnchor.x, this.swingAnchor.y, this.swingAnchor.z, 1.4, 0.4, 1.4, 0, this.animTime * 3, 0, 0.25, 0.85, 1.0, 2.8);
+        }
+      }
+      if (this.zipping && this.zipTarget) {
+        const wl = this.getWristWorldPos('left');
+        const wr = this.getWristWorldPos('right');
+        dynAddWebString(wl, this.zipTarget, this.camPos, 0.12, 0.05, 0.075, this.animTime * 30);
+        dynAddWebString(wr, this.zipTarget, this.camPos, 0.12, 0.05, 0.075, this.animTime * 30 + 1);
+      }
+      // Flying Web-Shooter Bolts & Web Splats
+      for (const b of this.webBolts) {
+        const tail = v3Sub(b.pos, v3Scale(v3Norm(b.vel), 3.6));
+        dynAddWebString(tail, b.pos, this.camPos, 0.05, 0, 0.11, this.animTime * 40);
+        dynAddBox(b.pos.x, b.pos.y, b.pos.z, 0.35, 0.35, 0.35, 0, 0, 0, 1, 1, 1, 2.8);
+      }
+      for (const sp of this.webSplats) {
+        dynAddWebString(sp.a, sp.b, this.camPos, 0, 0.2, 0.05, 0);
+      }
+      // Particles
+      for (const p of this.particles) {
+        const s0 = p.size * (p.life / p.maxLife);
+        dynAddBox(p.x, p.y, p.z, s0, s0, s0, this.animTime * 5, this.animTime * 3, 0, p.col[0], p.col[1], p.col[2], 2.8);
+      }
+    }
+  }
+
+  // =========================================================================
+  // 7. OPEN-WORLD NPCs (CITIZENS, QUEST GIVERS, MISSIONS) & CITY TRAFFIC
+  // =========================================================================
+  const NPC_QUIPS = [
+    "Whoa! It's Spider-Man!",
+    "Do a flip, Spidey!",
+    "You rock, Spider-Man!",
+    "Best hero in Manhattan!",
+    "Love the suit!",
+    "Keep New York safe!",
+    "Got a selfie with Spidey!"
+  ];
+  const NPC_PANIC = [
+    "HELP! Look out!",
+    "Somebody call Spider-Man!",
+    "Get to cover!!",
+    "Watch out!!"
+  ];
+  const SPIDEY_GREETS = [
+    "Hey New York! Stay safe!",
+    "Friendly neighborhood Spider-Man at your service!",
+    "Love the enthusiasm, citizen!",
+    "Always got your back, Manhattan!"
+  ];
+
+  const SHIRT_COLORS = [
+    [0.85, 0.25, 0.25], [0.22, 0.45, 0.85], [0.92, 0.72, 0.20], [0.20, 0.70, 0.45],
+    [0.72, 0.32, 0.78], [0.90, 0.90, 0.92], [0.22, 0.25, 0.32], [0.88, 0.48, 0.18]
+  ];
+  const SKIN_TONES = [
+    [0.92, 0.76, 0.64], [0.80, 0.60, 0.46], [0.56, 0.38, 0.26], [0.96, 0.82, 0.72]
+  ];
+
+  class OpenWorldNPCSystem {
+    constructor(audio) {
+      this.audio = audio;
+      this.citizens = [];
+      this.questNPCs = [];
+      this.vehicles = [];
+      this.activeMission = null;
+      this.pendingDialogNPC = null;
+      this.bubbles = []; // Active 3D projected speech bubbles {x,y,z,text,life}
+      this.initQuestNPCs();
+      this.initCitizens();
+      this.initTraffic();
+    }
+
+    initQuestNPCs() {
+      this.questNPCs = [
+        {
+          id: 'mj', name: 'MARY JANE WATSON', role: 'Daily Bugle Reporter',
+          x: 160, y: 0.24, z: -36, yaw: Math.PI,
+          shirt: [0.88, 0.20, 0.36], hair: [0.85, 0.32, 0.14],
+          prompt: "Peter—uh, Spider-Man! The Bugle needs aerial skyline shots from 3 Midtown vantage roofs fast. Can you swing up and hit all 3 beacons before sunset?",
+          missionType: 'recon',
+          title: 'DAILY BUGLE SKYLINE RECON',
+          points: [
+            { x: -160, y: 181, z: 0, label: 'Oscorp Helipad' },
+            { x: 0, y: 199, z: 80, label: 'Empire Observation' },
+            { x: -160, y: 131, z: 150, label: 'Midtown Crane' }
+          ],
+          cooldown: 0
+        },
+        {
+          id: 'yuri', name: 'CAPT. YURI WATANABE', role: 'NYPD Midtown Precinct',
+          x: -320, y: 0.30, z: -20, yaw: 0,
+          shirt: [0.14, 0.24, 0.56], hair: [0.12, 0.12, 0.15],
+          prompt: "Spider-Man! Armed Oscorp raiders just hijacked Times Square Plaza. Help my officers neutralize the squad before civilians get hurt!",
+          missionType: 'gang',
+          title: 'TIMES SQUARE GANG BUST',
+          center: { x: -320, y: 0.30, z: 8 },
+          cooldown: 0
+        },
+        {
+          id: 'may', name: 'AUNT MAY', role: 'F.E.A.S.T. Coordinator',
+          x: 6, y: 0.28, z: -136, yaw: 0,
+          shirt: [0.22, 0.64, 0.48], hair: [0.78, 0.78, 0.82],
+          prompt: "Oh thank goodness you're nearby! Some thieves stashed 3 F.E.A.S.T. medical supply crates on nearby roofs. Could you swing up and recover them?",
+          missionType: 'crates',
+          title: 'F.E.A.S.T. MEDICAL RECOVERY',
+          points: [
+            { x: -240, y: 52, z: -160, label: 'Medical Crate #1' },
+            { x: 240, y: 48, z: -160, label: 'Medical Crate #2' },
+            { x: 0, y: 4, z: -280, label: 'Park Bridge Crate #3' }
+          ],
+          cooldown: 0
+        },
+        {
+          id: 'connors', name: 'DR. CURT CONNORS', role: 'Harbor Bridge Engineer',
+          x: 560, y: 0.24, z: 80, yaw: Math.PI * 0.5,
+          shirt: [0.92, 0.94, 0.96], hair: [0.35, 0.24, 0.16],
+          prompt: "Spider-Man! My atmospheric sensors on the East River Bridge towers need calibrating. Swing or Web-Wing glide through the 4 bridge rings!",
+          missionType: 'rings',
+          title: 'EAST RIVER BRIDGE RUN',
+          points: [
+            { x: 670, y: 38, z: 80, label: 'Bridge Ring 1' },
+            { x: 760, y: 52, z: 80, label: 'Bridge Ring 2' },
+            { x: 880, y: 46, z: 80, label: 'Bridge Ring 3' },
+            { x: 990, y: 42, z: 80, label: 'Bridge Ring 4' }
+          ],
+          cooldown: 0
+        }
+      ];
+      // Snap each Quest NPC accurately to surface Y
+      for (const q of this.questNPCs) q.y = world.getSurfaceY(q.x, q.z);
+    }
+
+    pickSidewalkSpawn(aroundX, aroundZ, minDist = 24, maxDist = 175) {
+      for (let attempt = 0; attempt < 18; attempt++) {
+        if (Math.random() < 0.18 && Math.abs(aroundX) < 300 && aroundZ < 50) {
+          // Central Park path spawn
+          const x = clamp(aroundX + (Math.random() - 0.5) * 180, -170, 170);
+          const z = clamp(-280 + (Math.random() - 0.5) * 240, -405, -145);
+          if (Math.abs(x) < 70 && Math.abs(z + 280) < 40) continue;
+          const y = world.getSurfaceY(x, z);
+          if (y < 1.2) return { x, y, z, dir: Math.floor(Math.random() * 4) };
+        }
+        const rect = world.sidewalkRects[Math.floor(Math.random() * world.sidewalkRects.length)];
+        const dist = Math.hypot(rect.bx - aroundX, rect.bz - aroundZ);
+        if (dist < minDist || dist > maxDist) continue;
+        // Pick outer 2.5m sidewalk perimeter strip
+        const side = Math.floor(Math.random() * 4);
+        let x = rect.bx, z = rect.bz, dir = 0;
+        const along = (Math.random() - 0.5) * 56;
+        if (side === 0) { x += rect.half - 1.2; z += along; dir = 0; }
+        else if (side === 1) { x -= rect.half - 1.2; z += along; dir = 2; }
+        else if (side === 2) { z += rect.half - 1.2; x += along; dir = 1; }
+        else { z -= rect.half - 1.2; x += along; dir = 3; }
+        const y = world.getSurfaceY(x, z);
+        if (y < 0.5) return { x, y, z, dir };
+      }
+      return { x: aroundX + 28, y: 0.24, z: aroundZ + 28, dir: 0 };
+    }
+
+    initCitizens() {
+      for (let i = 0; i < 72; i++) {
+        const sp = this.pickSidewalkSpawn(0, 80, 10, 210);
+        const isCop = i % 9 === 0;
+        this.citizens.push({
+          x: sp.x, y: sp.y, z: sp.z,
+          yaw: sp.dir * Math.PI * 0.5,
+          speed: 2.2 + Math.random() * 1.4,
+          shirt: isCop ? [0.12, 0.22, 0.52] : SHIRT_COLORS[i % SHIRT_COLORS.length],
+          pants: isCop ? [0.10, 0.14, 0.26] : (Math.random() > 0.5 ? [0.15, 0.18, 0.24] : [0.28, 0.26, 0.24]),
+          skin: SKIN_TONES[i % SKIN_TONES.length],
+          isCop,
+          state: 'walk', // walk | cheer | flee
+          timer: Math.random() * 6,
+          talkCooldown: Math.random() * 5,
+          greeted: false,
+          phase: Math.random() * 6.28
+        });
+      }
+    }
+
+    initTraffic() {
+      const carCols = [
+        [0.95, 0.76, 0.08], // NYC Yellow Cab
+        [0.95, 0.76, 0.08],
+        [0.16, 0.20, 0.28], // Dark Sedan
+        [0.86, 0.88, 0.92], // White Van
+        [0.68, 0.16, 0.18], // Red Coupe
+        [0.12, 0.24, 0.62]  // NYPD Cruiser
+      ];
+      for (let i = 0; i < 40; i++) {
+        const alongX = i % 2 === 0;
+        const laneCoord = alongX
+          ? world.roadLanesZ[i % world.roadLanesZ.length]
+          : world.roadLanesX[i % world.roadLanesX.length];
+        const dir = (i % 4 < 2) ? 1 : -1;
+        const laneOffset = dir * 3.2;
+        const posAlong = (Math.random() - 0.5) * 1050;
+        const isCop = (i % 6 === 5);
+        this.vehicles.push({
+          alongX,
+          dir,
+          x: alongX ? posAlong : laneCoord + laneOffset,
+          z: alongX ? laneCoord + laneOffset : posAlong,
+          y: 0.04,
+          speed: 14 + Math.random() * 8,
+          curSpeed: 14,
+          col: carCols[i % carCols.length],
+          isCop,
+          isTaxi: (i % 6 < 2),
+          hornCd: 0
+        });
+      }
+    }
+
+    addBubble(x, y, z, text, life = 2.6) {
+      if (this.bubbles.length > 8) this.bubbles.shift();
+      this.bubbles.push({ x, y, z, text, life });
+    }
+
+    greetNearestCitizen(player) {
+      let best = null, bestD = 5.2;
+      for (const c of this.citizens) {
+        const d = v3Dist(player.pos, c);
+        if (d < bestD) { bestD = d; best = c; }
+      }
+      if (!best) return false;
+      best.state = 'cheer';
+      best.timer = 3.0;
+      best.yaw = Math.atan2(player.pos.x - best.x, player.pos.z - best.z);
+      this.addBubble(best.x, best.y + 2.1, best.z, NPC_QUIPS[Math.floor(Math.random() * NPC_QUIPS.length)], 2.8);
+      if (!best.greeted) {
+        best.greeted = true;
+        player.addXP(25);
+        player.focus = Math.min(player.maxFocus, player.focus + 6);
+        this.audio.chime(620);
+        showToast(`${SPIDEY_GREETS[Math.floor(Math.random() * SPIDEY_GREETS.length)]} (+25 XP)`, 2.2);
+      }
+      return true;
+    }
+
+    getNearbyQuestNPC(pos) {
+      for (const q of this.questNPCs) {
+        if (q.cooldown <= 0 && v3Dist(pos, q) < 5.2) return q;
+      }
+      return null;
+    }
+
+    startMission(npc, combatSystem) {
+      if (this.activeMission) {
+        showToast('FINISH YOUR CURRENT MISSION FIRST!', 2.0);
+        return;
+      }
+      if (npc.missionType === 'recon' || npc.missionType === 'crates' || npc.missionType === 'rings') {
+        const targets = npc.points.map(p => ({ ...p, y: Math.max(p.y, world.getSurfaceY(p.x, p.z) + 1.5), done: false }));
+        this.activeMission = {
+          npc, type: npc.missionType, title: npc.title,
+          targets, timeLeft: 110, total: targets.length, completed: 0
+        };
+      } else if (npc.missionType === 'gang') {
+        const spawned = combatSystem.spawnMissionGang(npc.center);
+        this.activeMission = {
+          npc, type: 'gang', title: npc.title,
+          enemies: spawned, timeLeft: 120, total: spawned.length, completed: 0
+        };
+      }
+      this.audio.chime(660);
+      showToast(`MISSION STARTED: ${npc.title}`, 3.0);
+    }
+
+    update(dt, player, combatSystem, time) {
+      // Stream & update walking citizens
+      const dangerCenter = combatSystem.getActiveDangerNear(player.pos, 60);
+
+      for (const c of this.citizens) {
+        c.talkCooldown = Math.max(0, c.talkCooldown - dt);
+        const distP = v3DistXZ(c, player.pos);
+        if (distP > 235) {
+          const sp = this.pickSidewalkSpawn(player.pos.x, player.pos.z, 45, 195);
+          c.x = sp.x; c.y = sp.y; c.z = sp.z;
+          c.yaw = sp.dir * Math.PI * 0.5;
+          c.state = 'walk'; c.greeted = false;
+          continue;
+        }
+
+        const nearDanger = dangerCenter && v3DistXZ(c, dangerCenter) < 38;
+        if (nearDanger) {
+          c.state = 'flee';
+          c.timer = 2.5;
+          c.yaw = Math.atan2(c.x - dangerCenter.x, c.z - dangerCenter.z);
+          if (c.talkCooldown <= 0 && distP < 48) {
+            c.talkCooldown = 6 + Math.random() * 5;
+            this.addBubble(c.x, c.y + 2.1, c.z, NPC_PANIC[Math.floor(Math.random() * NPC_PANIC.length)], 2.2);
+          }
+        } else if (distP < 15 && Math.abs(player.pos.y - c.y) < 18) {
+          if (c.state !== 'cheer' && c.talkCooldown <= 0) {
+            c.state = 'cheer';
+            c.timer = 2.4;
+            c.talkCooldown = 9 + Math.random() * 8;
+            this.addBubble(c.x, c.y + 2.1, c.z, NPC_QUIPS[Math.floor(Math.random() * NPC_QUIPS.length)], 2.4);
+            // Citizen camera flash particle!
+            if (Math.random() < 0.45) {
+              player.particles.push({ x: c.x, y: c.y + 1.5, z: c.z, vx: 0, vy: 0.4, vz: 0, col: [1, 1, 0.9], life: 0.14, maxLife: 0.14, size: 0.55 });
+            }
+          }
+          if (c.state === 'cheer') {
+            c.yaw = Math.atan2(player.pos.x - c.x, player.pos.z - c.z);
+          }
+        }
+
+        if (c.state === 'cheer') {
+          c.timer -= dt;
+          if (c.timer <= 0) c.state = 'walk';
+        } else {
+          const spd = c.state === 'flee' ? c.speed * 2.4 : c.speed;
+          const nx = c.x + Math.sin(c.yaw) * spd * dt;
+          const nz = c.z + Math.cos(c.yaw) * spd * dt;
+          const nextY = world.getSurfaceY(nx, nz);
+          // Turn cleanly at building walls or deep water
+          if (nextY > 0.8 || nextY < -0.5 || Math.abs(nx) > 625 || Math.abs(nz) > 625) {
+            c.yaw += Math.PI * 0.5 * (Math.random() > 0.5 ? 1 : -1);
+          } else {
+            c.x = nx; c.z = nz; c.y = nextY;
+          }
+          c.timer -= dt;
+          if (c.timer <= 0) {
+            c.state = 'walk';
+            c.timer = 3 + Math.random() * 5;
+            if (Math.random() < 0.35) c.yaw += (Math.random() > 0.5 ? 1 : -1) * Math.PI * 0.5;
+          }
+        }
+      }
+
+      // Update Quest NPCs & Active Mission
+      for (const q of this.questNPCs) {
+        if (q.cooldown > 0) q.cooldown -= dt;
+      }
+      if (this.activeMission) {
+        const m = this.activeMission;
+        m.timeLeft -= dt;
+        if (m.type === 'gang') {
+          const alive = m.enemies.filter(e => e.hp > 0).length;
+          m.completed = m.total - alive;
+          if (alive === 0) {
+            this.completeMission(player, 250);
+          }
+        } else {
+          for (const pt of m.targets) {
+            if (!pt.done && v3Dist(player.pos, pt) < (m.type === 'rings' ? 8.5 : 4.2)) {
+              pt.done = true;
+              m.completed++;
+              this.audio.chime(760);
+              player.spawnParticles(pt, [1.0, 0.85, 0.25], 16, 7);
+              showToast(`${pt.label.toUpperCase()} COMPLETE (${m.completed}/${m.total})`, 2.0);
+            }
+          }
+          if (m.completed >= m.total) {
+            this.completeMission(player, 280);
+          }
+        }
+        if (this.activeMission && m.timeLeft <= 0) {
+          showToast(`MISSION EXPIRED: ${m.title}`, 3.0);
+          this.activeMission.npc.cooldown = 10;
+          this.activeMission = null;
+        }
+      }
+
+      // Update Bubbles
+      for (let i = this.bubbles.length - 1; i >= 0; i--) {
+        this.bubbles[i].life -= dt;
+        if (this.bubbles[i].life <= 0) this.bubbles.splice(i, 1);
+      }
+
+      // Update City Vehicles
+      for (const v of this.vehicles) {
+        if (v.hornCd > 0) v.hornCd -= dt;
+        const dxP = player.pos.x - v.x, dzP = player.pos.z - v.z;
+        const nearPlayer = Math.abs(player.pos.y) < 3.5 && Math.hypot(dxP, dzP) < 8.5;
+        const ahead = v.alongX ? (dxP * v.dir > 0 && Math.abs(dzP) < 3.2) : (dzP * v.dir > 0 && Math.abs(dxP) < 3.2);
+        const stop = nearPlayer && ahead;
+        if (stop && v.hornCd <= 0 && Math.hypot(dxP, dzP) < 25) {
+          v.hornCd = 2.8;
+          if (v.isTaxi) this.audio.horn();
+        }
+        v.curSpeed = lerp(v.curSpeed, stop ? 0 : v.speed, dt * 6);
+        if (v.alongX) {
+          v.x += v.dir * v.curSpeed * dt;
+          if (v.x > 610) v.x = -610;
+          if (v.x < -610) v.x = 610;
+        } else {
+          // Detour around Central Park grass
+          v.z += v.dir * v.curSpeed * dt;
+          if (Math.abs(v.x) < 192 && v.z > -435 && v.z < -125) {
+            v.z = v.dir > 0 ? -124 : -436;
+          }
+          if (v.z > 610) v.z = -610;
+          if (v.z < -610) v.z = 610;
+        }
+      }
+    }
+
+    completeMission(player, xpReward) {
+      const m = this.activeMission;
+      if (!m) return;
+      player.addXP(xpReward);
+      player.focus = player.maxFocus;
+      m.npc.cooldown = 30;
+      this.audio.chime(880);
+      showToast(`MISSION COMPLETE: ${m.title} (+${xpReward} XP!)`, 4.0);
+      showBugle(`DAILY BUGLE: SPIDER-MAN COMPLETES "${m.title}" — CITY APPLAUDS!`);
+      this.activeMission = null;
+    }
+
+    renderHuman(x, y, z, yaw, shirt, pants, skin, walkCycle, cheerMode) {
+      const legA = cheerMode ? 0 : Math.sin(walkCycle) * 0.55;
+      const armA = cheerMode ? -2.6 + Math.sin(walkCycle * 1.8) * 0.35 : -Math.sin(walkCycle) * 0.45;
+      const sx = Math.cos(yaw) * 0.11, sz = -Math.sin(yaw) * 0.11;
+      // Legs
+      dynAddBox(x - sx, y + 0.38, z - sz, 0.14, 0.72, 0.16, legA, yaw, 0, ...pants);
+      dynAddBox(x + sx, y + 0.38, z + sz, 0.14, 0.72, 0.16, -legA, yaw, 0, ...pants);
+      // Torso
+      dynAddBox(x, y + 1.02, z, 0.42, 0.56, 0.24, 0, yaw, 0, ...shirt);
+      // Arms
+      dynAddBox(x - sx * 2.4, y + 1.05, z - sz * 2.4, 0.12, 0.48, 0.14, armA, yaw, 0.08, ...shirt);
+      dynAddBox(x + sx * 2.4, y + 1.05, z + sz * 2.4, 0.12, 0.48, 0.14, cheerMode ? armA : -armA, yaw, -0.08, ...shirt);
+      // Head
+      dynAddBox(x, y + 1.48, z, 0.25, 0.26, 0.25, 0, yaw, 0, ...skin);
+    }
+
+    render(playerPos, time) {
+      // Walking Citizens (within 135m render distance for crisp framerate)
+      for (const c of this.citizens) {
+        if (v3DistXZ(c, playerPos) > 135) continue;
+        const moving = c.state === 'walk' || c.state === 'flee';
+        const cycle = moving ? time * (c.state === 'flee' ? 14 : 7) + c.phase : time * 4 + c.phase;
+        this.renderHuman(c.x, c.y, c.z, c.yaw, c.shirt, c.pants, c.skin, cycle, c.state === 'cheer');
+      }
+
+      // Named Quest NPCs + glowing beacon ring
+      for (const q of this.questNPCs) {
+        if (v3DistXZ(q, playerPos) > 260) continue;
+        this.renderHuman(q.x, q.y, q.z, q.yaw, q.shirt, [0.16, 0.18, 0.24], [0.92, 0.78, 0.66], time * 2, q.cooldown <= 0 && Math.sin(time * 3) > 0.4);
+        if (q.cooldown <= 0) {
+          const pulse = 0.8 + Math.sin(time * 4) * 0.2;
+          dynAddBox(q.x, q.y + 2.4 + pulse * 0.2, q.z, 0.45, 0.45, 0.45, time, time * 2, 0, 1.0, 0.82, 0.18, 2.8);
+        }
+      }
+
+      // Active Mission Target Beacons
+      if (this.activeMission && this.activeMission.targets) {
+        for (const pt of this.activeMission.targets) {
+          if (pt.done) continue;
+          dynAddBox(pt.x, pt.y + 1.2 + Math.sin(time * 4) * 0.3, pt.z, 1.4, 1.4, 1.4, time, time * 2, 0, 0.2, 0.92, 1.0, 2.8);
+        }
+      }
+
+      // Vehicles
+      for (const v of this.vehicles) {
+        if (v3DistXZ(v, playerPos) > 195) continue;
+        const yaw = v.alongX ? (v.dir > 0 ? Math.PI * 0.5 : -Math.PI * 0.5) : (v.dir > 0 ? 0 : Math.PI);
+        // Car Chassis & Cabin
+        dynAddBox(v.x, v.y + 0.58, v.z, 2.1, 0.76, 4.4, 0, yaw, 0, ...v.col);
+        dynAddBox(v.x, v.y + 1.15, v.z, 1.8, 0.54, 2.2, 0, yaw, 0, v.col[0] * 0.85, v.col[1] * 0.85, v.col[2] * 0.85);
+        // Taxi Sign or NYPD Lightbar
+        if (v.isTaxi) {
+          dynAddBox(v.x, v.y + 1.52, v.z, 0.6, 0.2, 0.35, 0, yaw, 0, 1, 0.9, 0.2, 2.8);
+        } else if (v.isCop) {
+          const flash = Math.sin(time * 14) > 0;
+          dynAddBox(v.x, v.y + 1.52, v.z, 0.95, 0.18, 0.3, 0, yaw, 0, flash ? 1 : 0.1, 0.2, flash ? 0.1 : 1, 2.8);
+        }
+        // Headlights
+        const fx = Math.sin(yaw) * 2.22, fz = Math.cos(yaw) * 2.22;
+        dynAddBox(v.x + fx, v.y + 0.6, v.z + fz, 1.5, 0.22, 0.1, 0, yaw, 0, 1, 0.95, 0.78, 2.8);
+      }
+    }
+  }
+
+  // =========================================================================
+  // 8. COMBAT, STREET CRIMES, BOSSES (GREEN GOBLIN & RHINO), HUD & MAIN LOOP
+  // =========================================================================
+  class CrimeAndBossSystem {
+    constructor(audio) {
+      this.audio = audio;
+      this.enemies = [];
+      this.crimes = [];      // Active dynamic street crime clusters
+      this.projectiles = []; // Goblin pumpkin bombs & thug shots
+      this.crimesCleared = 0;
+      this.spawnCooldown = 4.0;
+    }
+
+    spawnCrimeCluster(aroundPos) {
+      if (this.crimes.length >= 2) return;
+      for (let attempt = 0; attempt < 15; attempt++) {
+        const ang = Math.random() * Math.PI * 2;
+        const dist = 85 + Math.random() * 140;
+        const x = clamp(aroundPos.x + Math.cos(ang) * dist, -540, 540);
+        const z = clamp(aroundPos.z + Math.sin(ang) * dist, -540, 540);
+        const y = world.getSurfaceY(x, z);
+        if (y > 1.5 || y < -0.2) continue;
+        const types = ['STREET MUGGING', 'ARMORED ROBBERY', 'OSCORP SMUGGLERS'];
+        const title = types[Math.floor(Math.random() * types.length)];
+        const thugs = [];
+        for (let i = 0; i < 4; i++) {
+          const tx = x + Math.cos(i * 1.57) * 3.5;
+          const tz = z + Math.sin(i * 1.57) * 3.5;
+          thugs.push({
+            x: tx, y: world.getSurfaceY(tx, tz), z: tz,
+            vx: 0, vy: 0, vz: 0, yaw: 0,
+            hp: 65, maxHp: 65, isBoss: false, kind: 'thug',
+            webHits: 0, webTimer: 0, atkCd: 1 + Math.random(), windup: 0,
+            col: [0.22, 0.24, 0.30], accent: [0.85, 0.22, 0.22]
+          });
+          this.enemies.push(thugs[thugs.length - 1]);
+        }
+        this.crimes.push({
+          x, y, z, title, thugs,
+          hostage: { x: x + 1.5, y, z: z - 1.5, shirt: [0.92, 0.68, 0.22] }
+        });
+        showToast(`CRIME ALERT: ${title} NEARBY!`, 3.2);
+        return;
+      }
+    }
+
+    spawnMissionGang(center) {
+      const list = [];
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        const x = center.x + Math.cos(a) * 9;
+        const z = center.z + Math.sin(a) * 9;
+        const e = {
+          x, y: world.getSurfaceY(x, z), z, vx: 0, vy: 0, vz: 0, yaw: 0,
+          hp: 75, maxHp: 75, isBoss: false, kind: 'raider',
+          webHits: 0, webTimer: 0, atkCd: 1 + Math.random(), windup: 0,
+          col: [0.14, 0.32, 0.24], accent: [0.2, 0.9, 0.5]
+        };
+        this.enemies.push(e);
+        list.push(e);
+      }
+      return list;
+    }
+
+    spawnBoss(type, aroundPos) {
+      // Remove previous boss of same type if still alive
+      this.enemies = this.enemies.filter(e => !e.isBoss);
+      if (type === 'goblin') {
+        const gx = clamp(aroundPos.x + 25, -480, 480);
+        const gz = clamp(aroundPos.z - 45, -480, 480);
+        this.enemies.push({
+          x: gx, y: Math.max(aroundPos.y + 24, 58), z: gz,
+          vx: 0, vy: 0, vz: 0, yaw: 0,
+          hp: 420, maxHp: 420, isBoss: true, kind: 'goblin', name: 'GREEN GOBLIN',
+          webHits: 0, webTimer: 0, atkCd: 2.2, windup: 0, orbitAngle: 0,
+          col: [0.18, 0.72, 0.28], accent: [0.58, 0.20, 0.78]
+        });
+        showBugle('DAILY BUGLE BREAKING: GREEN GOBLIN TERRORIZES MIDTOWN SKIES!');
+      } else {
+        const rx = clamp(aroundPos.x + 30, -500, 500);
+        const rz = clamp(aroundPos.z + 30, -500, 500);
+        this.enemies.push({
+          x: rx, y: world.getSurfaceY(rx, rz), z: rz,
+          vx: 0, vy: 0, vz: 0, yaw: 0,
+          hp: 520, maxHp: 520, isBoss: true, kind: 'rhino', name: 'RHINO JUGGERNAUT',
+          webHits: 0, webTimer: 0, atkCd: 2.5, windup: 0, stunTimer: 0, charging: false, chargeTimer: 0,
+          col: [0.46, 0.50, 0.56], accent: [0.85, 0.88, 0.92]
+        });
+        showBugle('DAILY BUGLE BREAKING: RHINO SMASHING THROUGH MANHATTAN AVENUES!');
+      }
+      this.audio.boom();
+    }
+
+    getActiveDangerNear(pos, maxDist) {
+      for (const e of this.enemies) {
+        if (e.hp > 0 && v3DistXZ(e, pos) < maxDist) return e;
+      }
+      return null;
+    }
+
+    playerMelee(player, isFinisher = false) {
+      if (isFinisher && player.focus < 40) return false;
+      let best = null, bestD = isFinisher ? 11.5 : 8.5;
+      for (const e of this.enemies) {
+        if (e.hp <= 0) continue;
+        const d = v3Dist(player.pos, e);
+        if (d < bestD) { bestD = d; best = e; }
+      }
+      if (!best) {
+        player.attackTimer = 0.24;
+        return false;
+      }
+      if (isFinisher) player.focus -= 40;
+
+      // Acrobatic Spider-Man soft-lock lunge onto target (works even mid-air against Goblin!)
+      player.releaseSwing(false);
+      player.zipping = false;
+      const to = v3Sub(best, player.pos);
+      const dist = v3Len(to);
+      if (dist > 1.8) {
+        const dir = v3Scale(to, 1 / dist);
+        player.pos = v3Add(player.pos, v3Scale(dir, Math.max(0, dist - 1.6)));
+        player.yaw = Math.atan2(dir.x, dir.z);
+      }
+      player.vel = v3(0, best.kind === 'goblin' ? 6 : 2, 0);
+      player.attackTimer = 0.28;
+      player.attackStep = (player.attackStep + 1) % 4;
+
+      const mult = (best.stunTimer > 0 ? 1.7 : 1.0) * (best.webTimer > 0 ? 1.25 : 1.0);
+      const dmg = Math.round((isFinisher ? (best.isBoss ? 85 : 150) : (player.attackStep === 3 ? 38 : 24)) * mult);
+      best.hp = Math.max(0, best.hp - dmg);
+      best.vy = (player.attackStep === 3 && !best.isBoss) ? 9.5 : 3;
+      const pushDir = v3Norm(v3(best.x - player.pos.x, 0, best.z - player.pos.z));
+      best.vx = pushDir.x * (isFinisher ? 18 : 9);
+      best.vz = pushDir.z * (isFinisher ? 18 : 9);
+
+      player.addCombo(1);
+      player.spawnParticles(v3(best.x, best.y + 1, best.z), isFinisher ? [1, 0.82, 0.2] : [1, 0.95, 0.7], 16, 9);
+      this.audio.hit(isFinisher || player.attackStep === 3);
+
+      if (best.hp <= 0) {
+        const xp = best.isBoss ? 400 : 45;
+        player.addXP(xp);
+        if (best.isBoss) {
+          showToast(`${best.name} DEFEATED! +${xp} XP`, 4.0);
+          showBugle(`DAILY BUGLE: SPIDER-MAN DEFEATS ${best.name} OVER MANHATTAN!`);
+        }
+      }
+      return true;
+    }
+
+    update(dt, player) {
+      this.spawnCooldown -= dt;
+      if (this.spawnCooldown <= 0) {
+        this.spawnCooldown = 14;
+        this.spawnCrimeCluster(player.pos);
+      }
+
+      // Clean up completed street crime clusters
+      for (let i = this.crimes.length - 1; i >= 0; i--) {
+        const c = this.crimes[i];
+        const alive = c.thugs.some(t => t.hp > 0);
+        if (!alive) {
+          this.crimesCleared++;
+          player.addXP(120);
+          player.focus = Math.min(player.maxFocus, player.focus + 25);
+          this.audio.chime(740);
+          showToast(`${c.title} STOPPED! CIVILIAN RESCUED +120 XP`, 3.5);
+          this.crimes.splice(i, 1);
+        }
+      }
+
+      for (let i = this.enemies.length - 1; i >= 0; i--) {
+        const e = this.enemies[i];
+        if (e.hp <= 0) {
+          if (!e.webbed || Math.random() < 0.01) {
+            this.enemies.splice(i, 1);
+          }
+          continue;
+        }
+        if (e.webTimer > 0) e.webTimer = Math.max(0, e.webTimer - dt);
+        const speedMult = e.webTimer > 0 ? 0.35 : 1.0;
+
+        if (e.kind === 'goblin') {
+          e.orbitAngle += dt * 0.72 * speedMult;
+          const tx = player.pos.x + Math.cos(e.orbitAngle) * 34;
+          const tz = player.pos.z + Math.sin(e.orbitAngle) * 34;
+          const ty = Math.max(world.getSurfaceY(tx, tz) + 22, Math.min(145, player.pos.y + 18)) - (e.webTimer > 0 ? 12 : 0);
+          e.x = lerp(e.x, tx, dt * 1.8);
+          e.y = lerp(e.y, ty, dt * 2.0);
+          e.z = lerp(e.z, tz, dt * 1.8);
+          e.yaw = Math.atan2(player.pos.x - e.x, player.pos.z - e.z);
+          e.atkCd -= dt;
+          if (e.atkCd <= 0.5 && e.atkCd > 0) player.senseFlash = 0.25;
+          if (e.atkCd <= 0 && v3Dist(e, player.pos) < 110) {
+            e.atkCd = 2.4;
+            const dir = v3Norm(v3Sub(v3(player.pos.x, player.pos.y + 1, player.pos.z), e));
+            this.projectiles.push({
+              x: e.x, y: e.y + 0.6, z: e.z,
+              vx: dir.x * 38, vy: dir.y * 38, vz: dir.z * 38,
+              life: 3.0, dmg: 16, radius: 4.5, col: [1.0, 0.45, 0.08], isBomb: true
+            });
+          }
+        } else if (e.kind === 'rhino') {
+          const d = v3DistXZ(e, player.pos);
+          if (e.stunTimer > 0) {
+            e.stunTimer -= dt;
+          } else if (e.charging) {
+            e.chargeTimer -= dt;
+            const spd = 27 * speedMult;
+            const nx = e.x + Math.sin(e.yaw) * spd * dt;
+            const nz = e.z + Math.cos(e.yaw) * spd * dt;
+            const surf = world.getSurfaceY(nx, nz);
+            if (surf > e.y + 2.2) {
+              // Slammed into building! Stunned!
+              e.charging = false;
+              e.stunTimer = 3.0;
+              this.audio.boom();
+              player.spawnParticles(e, [1, 0.6, 0.2], 20, 10);
+              showToast('RHINO CRASHED INTO A WALL! ATTACK NOW!', 2.2);
+            } else {
+              e.x = nx; e.z = nz; e.y = surf;
+              if (v3Dist(e, player.pos) < 3.0) {
+                player.takeDamage(24);
+                e.charging = false; e.atkCd = 2.0;
+              }
+            }
+            if (e.chargeTimer <= 0) { e.charging = false; e.atkCd = 1.8; }
+          } else {
+            e.yaw = Math.atan2(player.pos.x - e.x, player.pos.z - e.z);
+            if (d > 8) {
+              e.x += Math.sin(e.yaw) * 6.5 * speedMult * dt;
+              e.z += Math.cos(e.yaw) * 6.5 * speedMult * dt;
+              e.y = world.getSurfaceY(e.x, e.z);
+            }
+            e.atkCd -= dt;
+            if (e.atkCd <= 0.65) player.senseFlash = 0.25;
+            if (e.atkCd <= 0 && d < 42) {
+              e.charging = true;
+              e.chargeTimer = 1.6;
+            }
+          }
+        } else {
+          // Ground Street Thug AI
+          e.vy -= 26 * dt;
+          e.x += e.vx * dt; e.y += e.vy * dt; e.z += e.vz * dt;
+          e.vx *= Math.exp(-7 * dt); e.vz *= Math.exp(-7 * dt);
+          const surf = world.getSurfaceY(e.x, e.z);
+          if (e.y <= surf) { e.y = surf; e.vy = 0; }
+
+          const d = v3DistXZ(e, player.pos);
+          if (d < 46 && Math.abs(player.pos.y - e.y) < 18) {
+            e.yaw = Math.atan2(player.pos.x - e.x, player.pos.z - e.z);
+            if (d > 2.4) {
+              const spd = 5.4 * speedMult;
+              const nx = e.x + Math.sin(e.yaw) * spd * dt;
+              const nz = e.z + Math.cos(e.yaw) * spd * dt;
+              if (world.getSurfaceY(nx, nz) <= e.y + 1.2) { e.x = nx; e.z = nz; }
+            }
+            e.atkCd -= dt;
+            if (d < 3.0 && e.atkCd <= 0.45 && e.atkCd > 0) player.senseFlash = 0.2;
+            if (d < 2.9 && e.atkCd <= 0) {
+              e.atkCd = 1.6;
+              player.takeDamage(9);
+            } else if (d > 10 && d < 32 && e.atkCd <= 0 && e.webTimer <= 0) {
+              e.atkCd = 2.6 + Math.random();
+              const dir = v3Norm(v3Sub(v3(player.pos.x, player.pos.y + 1, player.pos.z), v3(e.x, e.y + 1.3, e.z)));
+              this.projectiles.push({
+                x: e.x, y: e.y + 1.3, z: e.z,
+                vx: dir.x * 32, vy: dir.y * 32, vz: dir.z * 32,
+                life: 1.8, dmg: 7, radius: 1.4, col: [1.0, 0.85, 0.2], isBomb: false
+              });
+            }
+          }
+        }
+      }
+
+      // Enemy Projectiles
+      for (let i = this.projectiles.length - 1; i >= 0; i--) {
+        const p = this.projectiles[i];
+        p.life -= dt;
+        p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+        const dPlayer = v3Dist(p, v3(player.pos.x, player.pos.y + 1, player.pos.z));
+        if (dPlayer < p.radius + 0.6) {
+          player.takeDamage(p.dmg);
+          if (p.isBomb) {
+            this.audio.boom();
+            player.spawnParticles(p, [1, 0.45, 0.1], 22, 11);
+          }
+          this.projectiles.splice(i, 1);
+          continue;
+        }
+        if (p.life <= 0 || p.y <= world.getSurfaceY(p.x, p.z)) {
+          if (p.isBomb) {
+            this.audio.boom();
+            player.spawnParticles(p, [1, 0.45, 0.1], 18, 9);
+          }
+          this.projectiles.splice(i, 1);
+        }
+      }
+    }
+
+    render(playerPos, time) {
+      // Rescue hostages at crime sites
+      for (const c of this.crimes) {
+        if (v3DistXZ(c, playerPos) > 160) continue;
+        const h = c.hostage;
+        dynAddBox(h.x, h.y + 0.9, h.z, 0.4, 0.9, 0.25, 0, Math.sin(time * 4), 0, ...h.shirt);
+        dynAddBox(h.x, h.y + 1.55, h.z, 0.24, 0.24, 0.24, 0, 0, 0, 0.92, 0.76, 0.64);
+      }
+
+      for (const e of this.enemies) {
+        if (e.hp <= 0 || v3DistXZ(e, playerPos) > 190) continue;
+        if (e.kind === 'goblin') {
+          // Goblin Glider (Winged Metallic + Neon Thrusters)
+          dynAddBox(e.x, e.y, e.z, 2.2, 0.22, 1.3, 0, e.yaw, 0, 0.24, 0.26, 0.34);
+          dynAddBox(e.x, e.y - 0.1, e.z, 2.8, 0.16, 0.5, 0, e.yaw, 0, 0.55, 0.22, 0.85, 2.8);
+          // Goblin Body
+          dynAddBox(e.x, e.y + 0.8, e.z, 0.52, 0.85, 0.32, 0.25, e.yaw, 0, ...e.col);
+          dynAddBox(e.x, e.y + 1.42, e.z, 0.32, 0.36, 0.34, 0, e.yaw, 0, ...e.accent);
+        } else if (e.kind === 'rhino') {
+          const sc = 1.65;
+          dynAddBox(e.x, e.y + 1.1 * sc, e.z, 0.9 * sc, 1.1 * sc, 0.65 * sc, e.charging ? 0.35 : 0, e.yaw, 0, ...e.col);
+          dynAddBox(e.x, e.y + 1.85 * sc, e.z, 0.48 * sc, 0.48 * sc, 0.55 * sc, 0, e.yaw, 0, ...e.col);
+          // Iconic Rhino Horn
+          const hx = Math.sin(e.yaw) * 0.7, hz = Math.cos(e.yaw) * 0.7;
+          dynAddBox(e.x + hx, e.y + 1.9 * sc, e.z + hz, 0.2, 0.48, 0.2, 0.7, e.yaw, 0, ...e.accent);
+          dynAddBox(e.x - 0.42, e.y + 0.45, e.z, 0.36, 0.9, 0.38, 0, e.yaw, 0, ...e.col);
+          dynAddBox(e.x + 0.42, e.y + 0.45, e.z, 0.36, 0.9, 0.38, 0, e.yaw, 0, ...e.col);
+        } else {
+          // Street Thug
+          dynAddBox(e.x, e.y + 0.42, e.z, 0.36, 0.78, 0.24, 0, e.yaw, 0, 0.14, 0.15, 0.20);
+          dynAddBox(e.x, e.y + 1.05, e.z, 0.44, 0.58, 0.26, 0, e.yaw, 0, ...e.col);
+          dynAddBox(e.x, e.y + 1.52, e.z, 0.26, 0.28, 0.26, 0, e.yaw, 0, ...e.accent);
+        }
+        // Webbing visual wrap when webbed by Q!
+        if (e.webTimer > 0) {
+          dynAddBox(e.x, e.y + 1.0, e.z, 0.65, 1.1, 0.65, 0, time * 2, 0, 0.96, 0.98, 1.0, 2.8);
+        }
+      }
+
+      for (const p of this.projectiles) {
+        dynAddBox(p.x, p.y, p.z, p.isBomb ? 0.55 : 0.24, p.isBomb ? 0.55 : 0.24, p.isBomb ? 0.55 : 0.24, time * 6, time * 8, 0, ...p.col, 2.8);
+      }
+    }
+  }
+
+  // =========================================================================
+  // 9. UI HELPERS, MINIMAP, 3D MARKERS, INPUT & MAIN WEBGL2 LOOP
+  // =========================================================================
+  const audio = new SpiderAudio();
+  const player = new SpiderPlayer(audio);
+  const npcSys = new OpenWorldNPCSystem(audio);
+  const combat = new CrimeAndBossSystem(audio);
+
+  const hudEl = document.getElementById('hud');
+  const startOverlay = document.getElementById('start-overlay');
+  const menuOverlay = document.getElementById('menu-overlay');
+  const respawnOverlay = document.getElementById('respawn-overlay');
+  const dialogueBox = document.getElementById('dialogue-box');
+  const worldOverlay = document.getElementById('world-overlay');
+  const zipReticle = document.getElementById('zip-reticle');
+  const zipNameEl = document.getElementById('zip-name');
+  const minimapCanvas = document.getElementById('minimap');
+  const mmCtx = minimapCanvas.getContext('2d');
+  const toastEl = document.getElementById('toast-banner');
+  const bugleEl = document.getElementById('bugle-ticker');
+
+  let toastTimer = 0, bugleTimer = 0;
+  function showToast(msg, dur = 2.6) {
+    toastEl.textContent = msg;
+    toastEl.classList.remove('hidden');
+    toastTimer = dur;
+  }
+  function showBugle(msg, dur = 5.0) {
+    bugleEl.textContent = msg;
+    bugleEl.classList.remove('hidden');
+    bugleTimer = dur;
+  }
+
+  // Build Suit Menu Buttons
+  const suitListEl = document.getElementById('suit-list');
+  function refreshSuitUI() {
+    suitListEl.innerHTML = '';
+    SUITS.forEach((s, idx) => {
+      const btn = document.createElement('button');
+      btn.className = 'suit-btn' + (player.suitIdx === idx ? ' active' : '');
+      btn.textContent = `[${idx + 1}] ${s.name.toUpperCase()}`;
+      btn.onclick = () => {
+        player.suitIdx = idx;
+        refreshSuitUI();
+        showToast(`SUIT EQUIPPED: ${s.name.toUpperCase()}`, 2.0);
+      };
+      suitListEl.appendChild(btn);
+    });
+    document.getElementById('hud-suit-name').textContent = player.suit.name.toUpperCase();
+  }
+  refreshSuitUI();
+
+  // Game State Flags
+  let gameStarted = false, menuOpen = false, dialogOpen = false, respawning = false, respawnTimer = 0;
+  let pointerLocked = false, draggingLook = false, mouseSens = 1.0, shadowMode = 'high';
+  const input = { fwd: false, back: false, left: false, right: false, shift: false, crouch: false, rmb: false, camLeft: false, camRight: false, camUp: false, camDown: false };
+
+  function setMenuOpen(open) {
+    menuOpen = open;
+    menuOverlay.classList.toggle('hidden', !open);
+    if (open && document.pointerLockElement === canvas) document.exitPointerLock();
+  }
+
+  function openNPCDialog(npc) {
+    dialogOpen = true;
+    npcSys.pendingDialogNPC = npc;
+    document.getElementById('dlg-speaker').textContent = `${npc.name} — ${npc.role.toUpperCase()}`;
+    document.getElementById('dlg-text').textContent = npc.prompt;
+    dialogueBox.classList.remove('hidden');
+    if (document.pointerLockElement === canvas) document.exitPointerLock();
+  }
+  function closeNPCDialog() {
+    dialogOpen = false;
+    npcSys.pendingDialogNPC = null;
+    dialogueBox.classList.add('hidden');
+  }
+
+  document.getElementById('dlg-accept').onclick = () => {
+    if (npcSys.pendingDialogNPC) npcSys.startMission(npcSys.pendingDialogNPC, combat);
+    closeNPCDialog();
+  };
+  document.getElementById('dlg-close').onclick = closeNPCDialog;
+
+  document.getElementById('btn-play').onclick = () => {
+    audio.init();
+    gameStarted = true;
+    startOverlay.classList.add('hidden');
+    hudEl.classList.remove('hidden');
+    showToast('HOLD RMB OR SHIFT (AIR) TO WEB-SWING • [F] TALK TO NPCs!', 4.5);
+    canvas.requestPointerLock?.();
+  };
+  document.getElementById('btn-resume').onclick = () => setMenuOpen(false);
+
+  document.getElementById('opt-time').onchange = (e) => {
+    currentSkyKey = e.target.value;
+    currentSky = SKY_PRESETS[currentSkyKey];
+    showToast(`SKY: ${currentSky.label.toUpperCase()}`, 2.2);
+  };
+  document.getElementById('opt-shadows').onchange = (e) => {
+    shadowMode = e.target.value;
+    if (shadowMode === 'high') setupShadowTarget(2048);
+    else if (shadowMode === 'med') setupShadowTarget(1024);
+    showToast(`SHADOWS: ${shadowMode.toUpperCase()}`, 2.0);
+  };
+  document.getElementById('opt-sens').oninput = (e) => { mouseSens = parseFloat(e.target.value); };
+
+  document.querySelectorAll('.tp-btn').forEach(btn => {
+    btn.onclick = () => {
+      const [x, y, z] = btn.dataset.tp.split(',').map(Number);
+      player.releaseSwing(false); player.zipping = false;
+      player.pos = v3(x, y, z); player.vel = v3(0, 0, 0);
+      setMenuOpen(false);
+      showToast(`FAST TRAVELED: ${btn.textContent.toUpperCase()}`, 2.2);
+    };
+  });
+  document.getElementById('btn-spawn-goblin').onclick = () => {
+    combat.spawnBoss('goblin', player.pos);
+    setMenuOpen(false);
+    showToast('WARNING: GREEN GOBLIN HAS ENTERED MIDTOWN!', 3.6);
+  };
+  document.getElementById('btn-spawn-rhino').onclick = () => {
+    combat.spawnBoss('rhino', player.pos);
+    setMenuOpen(false);
+    showToast('WARNING: RHINO IS CHARGING THROUGH THE STREETS!', 3.6);
+  };
+
+  // Input Listeners (Keyboard + Mouse + PointerLock + Drag Fallback)
+  document.addEventListener('pointerlockchange', () => { pointerLocked = document.pointerLockElement === canvas; });
+  canvas.addEventListener('contextmenu', e => e.preventDefault());
+  window.addEventListener('contextmenu', e => { if (gameStarted) e.preventDefault(); });
+
+  canvas.addEventListener('mousedown', (e) => {
+    if (!gameStarted || menuOpen || dialogOpen) return;
+    audio.init();
+    if (!pointerLocked && e.button === 0) {
+      canvas.requestPointerLock?.();
+      draggingLook = true;
+    }
+    if (e.button === 2) input.rmb = true;
+    if (e.button === 0) combat.playerMelee(player, false);
+  });
+  window.addEventListener('mouseup', (e) => {
+    if (e.button === 2) input.rmb = false;
+    if (e.button === 0) draggingLook = false;
+  });
+  window.addEventListener('mousemove', (e) => {
+    if (!gameStarted || menuOpen || dialogOpen) return;
+    if (pointerLocked || draggingLook) {
+      const s = 0.0024 * mouseSens;
+      player.camYaw -= e.movementX * s;
+      player.camPitch = clamp(player.camPitch + e.movementY * s, -0.78, 1.15);
+    }
+  });
+
+  window.addEventListener('keydown', (e) => {
+    const code = e.code;
+    if (['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(code)) e.preventDefault();
+    if (!gameStarted) return;
+
+    if (code === 'Tab' || code === 'KeyM') {
+      if (dialogOpen) closeNPCDialog();
+      setMenuOpen(!menuOpen);
+      return;
+    }
+    if (code === 'Escape' && dialogOpen) { closeNPCDialog(); return; }
+    if (menuOpen || dialogOpen) return;
+
+    if (code === 'KeyW') input.fwd = true;
+    if (code === 'KeyS') input.back = true;
+    if (code === 'KeyA') input.left = true;
+    if (code === 'KeyD') input.right = true;
+    if (code === 'ArrowUp') input.camUp = true;
+    if (code === 'ArrowDown') input.camDown = true;
+    if (code === 'ArrowLeft') input.camLeft = true;
+    if (code === 'ArrowRight') input.camRight = true;
+    if (code === 'ShiftLeft' || code === 'ShiftRight') input.shift = true;
+    if (code === 'KeyC' || code === 'ControlLeft') {
+      if (player.grounded) {
+        player.dodgeTimer = 0.45;
+        const f = player.getCamForward();
+        player.vel.x += f.x * 16; player.vel.z += f.z * 16;
+        player.flipTimer = 0.35;
+      }
+      input.crouch = true;
+    }
+    if (code === 'Space' && !e.repeat) player.jump();
+    if (code === 'KeyE' && !e.repeat) player.triggerWebZip();
+    if (code === 'KeyQ' && !e.repeat) player.fireWebShot(combat.enemies);
+    if (code === 'KeyJ' && !e.repeat) combat.playerMelee(player, false);
+    if (code === 'KeyG' && !e.repeat && !player.grounded) {
+      player.releaseSwing(false);
+      player.gliding = !player.gliding;
+      audio.thwip(1.3);
+    }
+    if (code === 'KeyH' && !e.repeat) player.heal();
+    if (code === 'KeyF' && !e.repeat) {
+      const qnpc = npcSys.getNearbyQuestNPC(player.pos);
+      if (qnpc) { openNPCDialog(qnpc); return; }
+      if (combat.playerMelee(player, true)) return;
+      npcSys.greetNearestCitizen(player);
+    }
+    if (code === 'KeyT' && !e.repeat) {
+      const idx = (TIME_KEYS.indexOf(currentSkyKey) + 1) % TIME_KEYS.length;
+      currentSkyKey = TIME_KEYS[idx];
+      currentSky = SKY_PRESETS[currentSkyKey];
+      document.getElementById('opt-time').value = currentSkyKey;
+      showToast(`TIME OF DAY: ${currentSky.label.toUpperCase()}`, 2.2);
+    }
+    if (code >= 'Digit1' && code <= 'Digit4') {
+      player.suitIdx = parseInt(code.slice(5), 10) - 1;
+      refreshSuitUI();
+      showToast(`SUIT: ${player.suit.name.toUpperCase()}`, 1.8);
+    }
+  });
+
+  window.addEventListener('keyup', (e) => {
+    const code = e.code;
+    if (code === 'KeyW') input.fwd = false;
+    if (code === 'KeyS') input.back = false;
+    if (code === 'KeyA') input.left = false;
+    if (code === 'KeyD') input.right = false;
+    if (code === 'ArrowUp') input.camUp = false;
+    if (code === 'ArrowDown') input.camDown = false;
+    if (code === 'ArrowLeft') input.camLeft = false;
+    if (code === 'ArrowRight') input.camRight = false;
+    if (code === 'ShiftLeft' || code === 'ShiftRight') input.shift = false;
+    if (code === 'KeyC' || code === 'ControlLeft') input.crouch = false;
+  });
+
+  // Projection Helper for 3D Reticles, NPC Bubbles & World Beacons
+  const _projV = new Float32Array(16);
+  function projectToScreen(wp, viewProj, width, height) {
+    const cx = viewProj[0] * wp.x + viewProj[4] * wp.y + viewProj[8] * wp.z + viewProj[12];
+    const cy = viewProj[1] * wp.x + viewProj[5] * wp.y + viewProj[9] * wp.z + viewProj[13];
+    const cw = viewProj[3] * wp.x + viewProj[7] * wp.y + viewProj[11] * wp.z + viewProj[15];
+    if (cw <= 0.15) return null;
+    const ndcX = cx / cw, ndcY = cy / cw;
+    if (Math.abs(ndcX) > 1.25 || Math.abs(ndcY) > 1.25) return null;
+    return {
+      x: (ndcX * 0.5 + 0.5) * width,
+      y: (1 - (ndcY * 0.5 + 0.5)) * height
+    };
+  }
+
+  // Minimap Renderer
+  function drawMinimap() {
+    const ctx = mmCtx, W = 164, H = 164, R = 82;
+    ctx.clearRect(0, 0, W, H);
+    ctx.save();
+    ctx.beginPath(); ctx.arc(R, R, R - 2, 0, Math.PI * 2); ctx.clip();
+    ctx.fillStyle = '#071426'; ctx.fillRect(0, 0, W, H);
+
+    ctx.translate(R, R);
+    ctx.rotate(player.camYaw - Math.PI);
+    const scale = 0.25; // 1 meter = 0.25px -> ~320m radius visible
+    const px = player.pos.x, pz = player.pos.z;
+    const mx = (wx) => (wx - px) * scale;
+    const mz = (wz) => (wz - pz) * scale;
+
+    // Manhattan Island & Central Park & East River Bridge
+    ctx.fillStyle = '#182438';
+    ctx.fillRect(mx(-640), mz(-640), 1280 * scale, 1280 * scale);
+    ctx.fillStyle = '#1d5634';
+    ctx.fillRect(mx(-192), mz(-432), 384 * scale, 304 * scale);
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillRect(mx(620), mz(70), 460 * scale, 20 * scale);
+
+    // Subtle city street grid lines
+    ctx.strokeStyle = 'rgba(148,163,184,0.16)';
+    ctx.lineWidth = 1;
+    for (let g = -7; g <= 7; g++) {
+      const l = (g * 80 + 40);
+      ctx.beginPath(); ctx.moveTo(mx(l), mz(-640)); ctx.lineTo(mx(l), mz(640)); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(mx(-640), mz(l)); ctx.lineTo(mx(640), mz(l)); ctx.stroke();
+    }
+
+    // Tokens (Cyan)
+    ctx.fillStyle = '#38bdf8';
+    for (const t of world.tokens) {
+      if (t.collected) continue;
+      ctx.beginPath(); ctx.arc(mx(t.x), mz(t.z), 2.3, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // Traffic & Citizens (Subtle dots)
+    ctx.fillStyle = 'rgba(255,255,255,0.28)';
+    for (const c of npcSys.citizens) {
+      if (v3DistXZ(c, player.pos) < 160) ctx.fillRect(mx(c.x) - 1, mz(c.z) - 1, 2, 2);
+    }
+
+    // Quest NPCs (Gold)
+    ctx.fillStyle = '#fbbf24';
+    for (const q of npcSys.questNPCs) {
+      if (q.cooldown > 0) continue;
+      ctx.beginPath(); ctx.arc(mx(q.x), mz(q.z), 4.2, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // Active Mission Targets
+    if (npcSys.activeMission && npcSys.activeMission.targets) {
+      ctx.fillStyle = '#22d3ee';
+      for (const pt of npcSys.activeMission.targets) {
+        if (pt.done) continue;
+        ctx.beginPath(); ctx.arc(mx(pt.x), mz(pt.z), 5, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+
+    // Crimes & Bosses (Pulsing Red)
+    ctx.fillStyle = '#ef4444';
+    for (const c of combat.crimes) {
+      ctx.beginPath(); ctx.arc(mx(c.x), mz(c.z), 5.2, 0, Math.PI * 2); ctx.fill();
+    }
+    for (const e of combat.enemies) {
+      if (e.isBoss && e.hp > 0) {
+        ctx.fillStyle = '#f97316';
+        ctx.beginPath(); ctx.arc(mx(e.x), mz(e.z), 6.2, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    ctx.restore();
+
+    // Spider-Man center chevron
+    ctx.save();
+    ctx.translate(R, R);
+    ctx.fillStyle = '#ef233c';
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(0, -7); ctx.lineTo(5.5, 6); ctx.lineTo(0, 3); ctx.lineTo(-5.5, 6); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
+
+  // Render Collectibles & Aerial Rings
+  function renderWorldPickups(time) {
+    for (const tok of world.tokens) {
+      if (tok.collected || v3DistXZ(tok, player.pos) > 160) continue;
+      const bob = Math.sin(time * 3 + tok.id) * 0.35;
+      dynAddBox(tok.x, tok.y + bob, tok.z, 0.72, 0.9, 0.42, 0, time * 2.4, 0, 0.16, 0.88, 1.0, 2.8);
+      dynAddBox(tok.x, tok.y + bob, tok.z, 0.86, 0.25, 0.56, 0, time * 2.4, 0, 0.95, 0.22, 0.32, 2.8);
+    }
+    for (const ring of world.rings) {
+      if (ring.hitCooldown > 0 || v3DistXZ(ring, player.pos) > 260) continue;
+      for (let s = 0; s < 8; s++) {
+        const a = (s / 8) * Math.PI * 2 + time;
+        const rx = ring.x + Math.cos(a) * ring.radius * 0.65;
+        const ry = ring.y + Math.sin(a) * ring.radius * 0.65;
+        dynAddBox(rx, ry, ring.z, 1.1, 1.1, 0.6, 0, 0, a, 1.0, 0.82, 0.18, 2.8);
+      }
+    }
+  }
+
+  // Reusable Matrices & Resize
+  const projM = m4Identity(), viewM = m4Identity(), viewProjM = m4Identity();
+  const viewNoTransM = m4Identity(), viewProjNoTransM = m4Identity();
+  const lightViewM = m4Identity(), lightProjM = m4Identity(), lightVPM = m4Identity();
+
+  function resizeCanvas() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.6);
+    const w = Math.floor(window.innerWidth * dpr);
+    const h = Math.floor(window.innerHeight * dpr);
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w; canvas.height = h;
+    }
+  }
+  window.addEventListener('resize', resizeCanvas);
+  resizeCanvas();
+
+  let lastTime = performance.now(), simTime = 0, fpsSmooth = 60, hudFrame = 0;
+
+  function updateHUD(viewProj, W, H, dt) {
+    if (toastTimer > 0) {
+      toastTimer -= dt;
+      if (toastTimer <= 0) toastEl.classList.add('hidden');
+    }
+    if (bugleTimer > 0) {
+      bugleTimer -= dt;
+      if (bugleTimer <= 0) bugleEl.classList.add('hidden');
+    }
+
+    // FX Vignettes
+    const spd = v3Len(player.vel);
+    document.getElementById('speed-lines').style.opacity = clamp((spd - 26) / 34, 0, 0.85).toFixed(2);
+    document.getElementById('sense-vignette').style.opacity = clamp(player.senseFlash * 3.5, 0, 1).toFixed(2);
+    document.getElementById('damage-vignette').style.opacity = clamp(player.hurtFlash * 2.2, 0, 1).toFixed(2);
+
+    // Web-Zip Reticle
+    if (player.zipCandidate && !player.zipping) {
+      const sp = projectToScreen(player.zipCandidate, viewProj, W, H);
+      if (sp) {
+        zipReticle.classList.remove('hidden');
+        zipReticle.style.left = `${sp.x}px`;
+        zipReticle.style.top = `${sp.y}px`;
+        zipNameEl.textContent = player.zipCandidate.label;
+      } else zipReticle.classList.add('hidden');
+    } else zipReticle.classList.add('hidden');
+
+    // 3D Projected World Markers & NPC Speech Bubbles
+    let overlayHTML = '';
+    if (player.previewAnchor && !player.previewAnchor.isDrone) {
+      const sp = projectToScreen(player.previewAnchor, viewProj, W, H);
+      if (sp) overlayHTML += `<div class="anchor-dot" style="left:${sp.x}px;top:${sp.y}px"></div>`;
+    }
+    for (const b of npcSys.bubbles) {
+      const sp = projectToScreen(b, viewProj, W, H);
+      if (sp) overlayHTML += `<div class="npc-bubble" style="left:${sp.x}px;top:${sp.y}px">${b.text}</div>`;
+    }
+    for (const q of npcSys.questNPCs) {
+      if (q.cooldown > 0) continue;
+      const d = v3Dist(player.pos, q);
+      if (d < 170) {
+        const sp = projectToScreen({ x: q.x, y: q.y + 2.7, z: q.z }, viewProj, W, H);
+        if (sp) {
+          const near = d < 5.2;
+          overlayHTML += `<div class="world-marker ${near ? 'interact' : 'mission'}" style="left:${sp.x}px;top:${sp.y}px">${near ? `[F] TALK TO ${q.name}` : `★ ${q.name} (${Math.round(d)}m)`}</div>`;
+        }
+      }
+    }
+    for (const c of combat.crimes) {
+      const d = v3Dist(player.pos, c);
+      if (d < 240) {
+        const sp = projectToScreen({ x: c.x, y: c.y + 3.2, z: c.z }, viewProj, W, H);
+        if (sp) overlayHTML += `<div class="world-marker crime" style="left:${sp.x}px;top:${sp.y}px">⚠ ${c.title} (${Math.round(d)}m)</div>`;
+      }
+    }
+    worldOverlay.innerHTML = overlayHTML;
+
+    // Throttle text/minimap DOM updates slightly for zero overhead
+    hudFrame++;
+    if (hudFrame % 2 !== 0) return;
+
+    const kmh = Math.round(spd * 3.6);
+    const alt = Math.max(0, Math.round(player.pos.y));
+    document.getElementById('speed-val').textContent = kmh;
+    document.getElementById('alt-val').textContent = alt;
+    document.getElementById('state-pill').textContent = player.stateName;
+    document.getElementById('hp-fill').style.width = `${(player.hp / player.maxHp) * 100}%`;
+    document.getElementById('hp-val').textContent = Math.round(player.hp);
+    document.getElementById('focus-fill').style.width = `${(player.focus / player.maxFocus) * 100}%`;
+    document.getElementById('focus-val').textContent = Math.round(player.focus);
+    document.getElementById('hud-level').textContent = `LVL ${player.level} • ${player.xp} XP`;
+    document.getElementById('hud-district').textContent = world.getDistrict(player.pos.x, player.pos.z);
+    document.getElementById('hud-tokens').textContent = `BACKPACKS ${world.tokens.filter(t => t.collected).length}/${world.tokens.length}`;
+    document.getElementById('hud-crimes').textContent = `CRIMES ${combat.crimesCleared}`;
+    document.getElementById('hud-fps').textContent = `${Math.round(fpsSmooth)} FPS`;
+
+    // Combo Box
+    const comboBox = document.getElementById('combo-box');
+    if (player.combo > 1) {
+      comboBox.classList.remove('hidden');
+      document.getElementById('combo-num').textContent = `${player.combo}x`;
+      document.getElementById('combo-rank').textContent = player.combo > 12 ? 'ULTIMATE!' : (player.combo > 6 ? 'AMAZING!' : 'SPECTACULAR!');
+    } else comboBox.classList.add('hidden');
+
+    // Boss HP Bar
+    const boss = combat.enemies.find(e => e.isBoss && e.hp > 0);
+    const bossPanel = document.getElementById('boss-panel');
+    if (boss) {
+      bossPanel.classList.remove('hidden');
+      const pct = Math.round((boss.hp / boss.maxHp) * 100);
+      document.getElementById('boss-name').textContent = boss.name;
+      document.getElementById('boss-hp-num').textContent = `${pct}%`;
+      document.getElementById('boss-hp-fill').style.width = `${pct}%`;
+    } else bossPanel.classList.add('hidden');
+
+    // Mission Tracker
+    const mTitle = document.getElementById('mission-title');
+    const mDesc = document.getElementById('mission-desc');
+    if (npcSys.activeMission) {
+      const m = npcSys.activeMission;
+      mTitle.textContent = `MISSION: ${m.title} (${Math.ceil(m.timeLeft)}s)`;
+      mDesc.textContent = `Progress: ${m.completed}/${m.total} completed — follow cyan beacons!`;
+    } else {
+      mTitle.textContent = 'FREE ROAM MANHATTAN';
+      mDesc.textContent = 'Swing with RMB / Shift, talk to ★ yellow NPCs [F], or stop ⚠ red Crimes!';
+    }
+
+    drawMinimap();
+  }
+
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const rawDt = (now - lastTime) * 0.001;
+    lastTime = now;
+    const dt = Math.min(rawDt, 0.04);
+    if (rawDt > 0.001) fpsSmooth = lerp(fpsSmooth, 1 / rawDt, 0.08);
+    simTime += dt;
+
+    // Keyboard camera look (Arrow keys) + gentle auto-follow when not pointer-locked
+    if (gameStarted && !menuOpen && !dialogOpen) {
+      if (input.camLeft) player.camYaw += 2.2 * dt;
+      if (input.camRight) player.camYaw -= 2.2 * dt;
+      if (input.camUp) player.camPitch = clamp(player.camPitch - 1.6 * dt, -0.78, 1.15);
+      if (input.camDown) player.camPitch = clamp(player.camPitch + 1.6 * dt, -0.78, 1.15);
+
+      if (!pointerLocked && !draggingLook && !input.camLeft && !input.camRight) {
+        const hSpd = Math.hypot(player.vel.x, player.vel.z);
+        if (hSpd > 7 && !input.back) {
+          const targetYaw = Math.atan2(player.vel.x, player.vel.z);
+          let diff = targetYaw - player.camYaw;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          player.camYaw += diff * Math.min(1, dt * 1.4);
+        }
+      }
+    }
+
+    // Simulation Step
+    if (gameStarted && !menuOpen && !dialogOpen) {
+      if (respawning) {
+        respawnTimer -= dt;
+        document.getElementById('respawn-sec').textContent = Math.max(1, Math.ceil(respawnTimer));
+        if (respawnTimer <= 0) {
+          respawning = false;
+          respawnOverlay.classList.add('hidden');
+          player.hp = player.maxHp;
+          player.pos = v3(0, 88, 125);
+          player.vel = v3(0, 0, 0);
+          player.releaseSwing(false);
+        }
+      } else {
+        player.update(dt, input, combat.enemies);
+        npcSys.update(dt, player, combat, simTime);
+        combat.update(dt, player);
+        if (player.hp <= 0) {
+          respawning = true;
+          respawnTimer = 3.0;
+          respawnOverlay.classList.remove('hidden');
+        }
+      }
+    } else if (!gameStarted) {
+      // Gentle scenic fly-around Manhattan Skyline on title screen
+      const a = simTime * 0.14;
+      player.camPos = v3(Math.sin(a) * 195, 118 + Math.sin(a * 2) * 18, 60 + Math.cos(a) * 195);
+      player.camLook = v3(0, 96, 80);
+    }
+
+    // Build Dynamic Batch (Spider-Man + Web Strings + NPCs + Traffic + Crimes + Pickups)
+    dynClear();
+    if (gameStarted) player.render();
+    npcSys.render(player.pos, simTime);
+    combat.render(player.pos, simTime);
+    renderWorldPickups(simTime);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, dynVbo);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, dynData.subarray(0, dynVertCount * 12));
+
+    // Matrices
+    const aspect = canvas.width / Math.max(1, canvas.height);
+    m4Perspective(projM, (player.fov * Math.PI) / 180, aspect, 0.4, 1900);
+    m4LookAt(viewM, player.camPos, player.camLook, { x: 0, y: 1, z: 0 });
+    m4Mul(viewProjM, projM, viewM);
+
+    // Shadow Light Matrix snapped to texel grid around player
+    const snap = 2.0;
+    const fx = Math.round(player.pos.x / snap) * snap;
+    const fz = Math.round(player.pos.z / snap) * snap;
+    const sunPos = v3(fx + currentSky.sunDir.x * 160, 80 + currentSky.sunDir.y * 160, fz + currentSky.sunDir.z * 160);
+    m4LookAt(lightViewM, sunPos, v3(fx, 40, fz), { x: 0, y: 1, z: 0 });
+    m4Ortho(lightProjM, -125, 125, -125, 125, 10, 420);
+    m4Mul(lightVPM, lightProjM, lightViewM);
+
+    gl.enable(gl.DEPTH_TEST);
+    gl.enable(gl.CULL_FACE);
+
+    // PASS 1: Shadow Map
+    if (shadowMode !== 'off') {
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFBO);
+      gl.viewport(0, 0, shadowRes, shadowRes);
+      gl.clear(gl.DEPTH_BUFFER_BIT);
+      gl.colorMask(false, false, false, false);
+      gl.useProgram(shadowProg);
+      gl.uniformMatrix4fv(uS.uLightVP, false, lightVPM);
+      gl.uniformMatrix4fv(uS.uModel, false, _identityM);
+
+      gl.bindVertexArray(world.staticMesh.vao);
+      gl.drawElements(gl.TRIANGLES, world.staticMesh.count, world.staticMesh.indexType, 0);
+
+      gl.disable(gl.CULL_FACE);
+      gl.bindVertexArray(dynVao);
+      gl.drawArrays(gl.TRIANGLES, 0, dynVertCount);
+      gl.enable(gl.CULL_FACE);
+
+      gl.colorMask(true, true, true, true);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    }
+
+    // PASS 2: Main Color Pass
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.clearColor(currentSky.fog[0], currentSky.fog[1], currentSky.fog[2], 1);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+    // 2A. Sky Dome
+    viewNoTransM.set(viewM);
+    viewNoTransM[12] = viewNoTransM[13] = viewNoTransM[14] = 0;
+    m4Mul(viewProjNoTransM, projM, viewNoTransM);
+    gl.depthFunc(gl.LEQUAL);
+    gl.depthMask(false);
+    gl.disable(gl.CULL_FACE);
+    gl.useProgram(skyProg);
+    gl.uniformMatrix4fv(uSky.uViewProjNoTrans, false, viewProjNoTransM);
+    gl.uniform3fv(uSky.uZenith, currentSky.zenith);
+    gl.uniform3fv(uSky.uHorizon, currentSky.horizon);
+    gl.uniform3f(uSky.uSunDir, currentSky.sunDir.x, currentSky.sunDir.y, currentSky.sunDir.z);
+    gl.uniform3fv(uSky.uSunColor, currentSky.sunColor);
+    gl.uniform1f(uSky.uNightFactor, currentSky.night);
+    gl.uniform1f(uSky.uTime, simTime);
+    gl.bindVertexArray(skyVao);
+    gl.drawArrays(gl.TRIANGLES, 0, 36);
+    gl.depthMask(true);
+    gl.depthFunc(gl.LESS);
+
+    // 2B. Harbor Ocean Water
+    gl.useProgram(waterProg);
+    gl.uniformMatrix4fv(uWat.uViewProj, false, viewProjM);
+    gl.uniform3f(uWat.uCamPos, player.camPos.x, player.camPos.y, player.camPos.z);
+    gl.uniform3f(uWat.uSunDir, currentSky.sunDir.x, currentSky.sunDir.y, currentSky.sunDir.z);
+    gl.uniform3fv(uWat.uSunColor, currentSky.sunColor);
+    gl.uniform3fv(uWat.uHorizon, currentSky.horizon);
+    gl.uniform3fv(uWat.uZenith, currentSky.zenith);
+    gl.uniform1f(uWat.uTime, simTime);
+    gl.bindVertexArray(waterVao);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+
+    // 2C. Static City + Dynamic World Entities
+    gl.useProgram(worldProg);
+    gl.uniformMatrix4fv(uW.uModel, false, _identityM);
+    gl.uniformMatrix4fv(uW.uViewProj, false, viewProjM);
+    gl.uniformMatrix4fv(uW.uLightVP, false, lightVPM);
+    gl.uniform3f(uW.uCamPos, player.camPos.x, player.camPos.y, player.camPos.z);
+    gl.uniform3f(uW.uSunDir, currentSky.sunDir.x, currentSky.sunDir.y, currentSky.sunDir.z);
+    gl.uniform3fv(uW.uSunColor, currentSky.sunColor);
+    gl.uniform3fv(uW.uAmbientSky, currentSky.ambSky);
+    gl.uniform3fv(uW.uAmbientGround, currentSky.ambGround);
+    gl.uniform3fv(uW.uFogColor, currentSky.fog);
+    gl.uniform1f(uW.uNightFactor, currentSky.night);
+    gl.uniform1f(uW.uShadowEnabled, shadowMode === 'off' ? 0.0 : 1.0);
+    gl.uniform1f(uW.uShadowTexel, 1.0 / shadowRes);
+    gl.uniform1f(uW.uTime, simTime);
+
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, atlas.albedo); gl.uniform1i(uW.uAlbedoAtlas, 0);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, atlas.extra); gl.uniform1i(uW.uExtraAtlas, 1);
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, shadowTex); gl.uniform1i(uW.uShadowMap, 2);
+
+    gl.enable(gl.CULL_FACE);
+    gl.bindVertexArray(world.staticMesh.vao);
+    gl.drawElements(gl.TRIANGLES, world.staticMesh.count, world.staticMesh.indexType, 0);
+
+    gl.disable(gl.CULL_FACE);
+    gl.bindVertexArray(dynVao);
+    gl.drawArrays(gl.TRIANGLES, 0, dynVertCount);
+    gl.bindVertexArray(null);
+
+    if (gameStarted && !menuOpen) {
+      updateHUD(viewProjM, window.innerWidth, window.innerHeight, dt);
+    }
+  }
+
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
